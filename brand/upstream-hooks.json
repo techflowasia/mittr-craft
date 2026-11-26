@@ -693,6 +693,10 @@
     {
       "hook": "goal-steer",
       "why": "A goal prompt sent to a session whose goal was still open replaced that goal's objective, so the original task and its order were gone from every later continuation. Send now keeps the open goal's objective and appends the prompt as a numbered steer before it installs the goal."
+    },
+    {
+      "hook": "goal-plan",
+      "why": "The first turn of a goal the server creates gets the same ordered plan in its goal reminder, so the stated order holds from the first step."
     }
   ],
   "packages/web/server/lib/opencode/DOCUMENTATION.md": [
@@ -895,6 +899,10 @@
     {
       "hook": "goal-steer",
       "why": "Records that a goal prompt sent to an open goal is appended as a steer instead of replacing the objective."
+    },
+    {
+      "hook": "goal-plan",
+      "why": "Records that the first turn and every continuation restate the objective's ordered plan."
     }
   ],
   "packages/web/server/lib/session-goal/continuation-review.ts": [
@@ -905,6 +913,12 @@
     {
       "hook": "session-goal-review",
       "why": "A build that saves work before each continuation needs to clean up when a goal completes or is cleared, so the runtime now tells server plugins (goalEnded) about those two endings. A review that timed out is no longer run alongside the next one for the same session, and a block from a review only settles a goal that is still the same, still active and not resumed during the review."
+    }
+  ],
+  "packages/web/server/lib/session-goal/ordered-plan.ts": [
+    {
+      "hook": "goal-plan",
+      "why": "Reads the first ordered list of steps in a goal objective and writes the ordered-plan block the reminder and the continuations carry."
     }
   ],
   "packages/web/server/lib/session-goal/runtime.ts": [
@@ -923,6 +937,10 @@
     {
       "hook": "goal-shell-wait",
       "why": "A goal turn that said it would continue when its build returned was audited and nudged over that build, because only commands started in the current round held the audit. The runtime now waits for every running command of the session, from any round, within the existing 30-minute cap."
+    },
+    {
+      "hook": "goal-plan",
+      "why": "A fresh goal took the first unticked step of a task file instead of the order its objective named. Every continuation now restates the ordered plan the objective holds, with the rule that the next step is the first one in that list not yet done and verified."
     }
   ],
   "packages/web/server/lib/session-goal/steer.ts": [

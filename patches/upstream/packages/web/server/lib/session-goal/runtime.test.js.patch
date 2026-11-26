@@ -1,5 +1,5 @@
 diff --git a/packages/web/server/lib/session-goal/runtime.test.js b/packages/web/server/lib/session-goal/runtime.test.js
-index 2ec9df577..d4b1066cd 100644
+index 2ec9df577..4fad9f57a 100644
 --- a/packages/web/server/lib/session-goal/runtime.test.js
 +++ b/packages/web/server/lib/session-goal/runtime.test.js
 @@ -458,6 +458,19 @@ describe('session goal session-read recovery', () => {
@@ -88,7 +88,7 @@ index 2ec9df577..d4b1066cd 100644
    });
  });
  
-@@ -1127,3 +1153,186 @@ describe('session goal runtime', () => {
+@@ -1127,3 +1153,201 @@ describe('session goal runtime', () => {
      warning.mockRestore();
    });
  });
@@ -112,6 +112,21 @@ index 2ec9df577..d4b1066cd 100644
 +    expect(prompt.body.text).toContain('Your last run repeated `npx jest` 4 times. Change your approach.');
 +    expect(prompt.body.text).toContain('Finish the task');
 +    expect(seam.persistSessionGoal.mock.calls.at(-1)[2]).toMatchObject({ status: 'active', turnsUsed: 1 });
++  });
++
++  it('gives every continuation the ordered plan the objective names, in its stated order', async () => {
++    quiet();
++    const objective = 'Lane M, in this order:\n- [ ] M1 Fix the host split\n- [ ] M2 WASM runtime\n- [ ] M3 Web builds';
++    const { calls } = v2OpenCode({ messages: [userTurn, assistantRecord()] });
++    const seam = wired({ openchamber: { goal: activeGoal({ objective }) } });
++    const { runtime } = makeRuntime({ ...seam, getSmallModelService: keepGoing });
++
++    await runtime.notifyGoalChanged(SESSION_ID, '/repo', { openchamber: { goal: activeGoal({ objective }) } });
++    await vi.waitFor(() => expect(prompts(calls)).toHaveLength(1));
++
++    const { text } = prompts(calls)[0].body;
++    expect(text).toContain('1. M1 Fix the host split\n2. M2 WASM runtime\n3. M3 Web builds');
++    expect(text).toMatch(/first one in this list that is not yet done and verified/);
 +  });
 +
 +  it('settles the goal as blocked with the review\'s reason, notifies, and sends nothing', async () => {

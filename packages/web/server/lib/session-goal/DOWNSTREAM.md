@@ -19,3 +19,11 @@ Steers are kept to 2,000 characters together; the oldest are dropped first, and 
 ### Why a steer keeps the original
 
 On 25 Nov a steer sent with `--goal` ("Stop step 33 now…") became the whole objective, and the original order was gone from every later continuation. A steer changes course; it does not end the goal it steers.
+
+## The ordered plan an objective names
+
+When the objective holds a list of steps (numbered lines, lines that start with a step label such as `M1` or `Step 3`, or task-list lines), `ordered-plan.ts` reads the first such list of two or more steps, up to 40 steps of 200 characters each, and both the first turn's goal reminder (for goals the server creates on a send, create or fork) and every continuation carry it as an ordered plan with one rule: the next step is the first in this list that is not yet done and verified, not the first unticked line of a task file. Indented and blank lines inside the list belong to it; the first unindented line that is no step ends it. Steers appended later never start the plan.
+
+### Why the runtime restates the order
+
+On 25 Nov a fresh goal went to step 33 of a task file (an hour of gates) while the blocker the objective put first was still open: the agent took the first unticked line of the file, not the stated order. The objective already held the order, but buried in the text; a short ordered list with the rule in every continuation keeps it in front of the agent each time.

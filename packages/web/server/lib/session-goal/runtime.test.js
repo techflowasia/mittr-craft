@@ -1175,6 +1175,21 @@ describe('session goal continuation review', () => {
     expect(seam.persistSessionGoal.mock.calls.at(-1)[2]).toMatchObject({ status: 'active', turnsUsed: 1 });
   });
 
+  it('gives every continuation the ordered plan the objective names, in its stated order', async () => {
+    quiet();
+    const objective = 'Lane M, in this order:\n- [ ] M1 Fix the host split\n- [ ] M2 WASM runtime\n- [ ] M3 Web builds';
+    const { calls } = v2OpenCode({ messages: [userTurn, assistantRecord()] });
+    const seam = wired({ openchamber: { goal: activeGoal({ objective }) } });
+    const { runtime } = makeRuntime({ ...seam, getSmallModelService: keepGoing });
+
+    await runtime.notifyGoalChanged(SESSION_ID, '/repo', { openchamber: { goal: activeGoal({ objective }) } });
+    await vi.waitFor(() => expect(prompts(calls)).toHaveLength(1));
+
+    const { text } = prompts(calls)[0].body;
+    expect(text).toContain('1. M1 Fix the host split\n2. M2 WASM runtime\n3. M3 Web builds');
+    expect(text).toMatch(/first one in this list that is not yet done and verified/);
+  });
+
   it('settles the goal as blocked with the review\'s reason, notifies, and sends nothing', async () => {
     quiet();
     const { calls } = v2OpenCode({ messages: [userTurn, assistantRecord()] });

@@ -1,8 +1,8 @@
 diff --git a/packages/web/server/lib/openchamber-sessions/routes.test.js b/packages/web/server/lib/openchamber-sessions/routes.test.js
-index d56d2c88a..57acc5534 100644
+index d56d2c88a..dde111209 100644
 --- a/packages/web/server/lib/openchamber-sessions/routes.test.js
 +++ b/packages/web/server/lib/openchamber-sessions/routes.test.js
-@@ -1741,6 +1741,33 @@ describe('openchamber session routes', () => {
+@@ -1741,6 +1741,47 @@ describe('openchamber session routes', () => {
        .toBeLessThan(sessionPromptMock.mock.invocationCallOrder[0]);
    });
  
@@ -31,6 +31,20 @@ index d56d2c88a..57acc5534 100644
 +      else process.env.OPENCHAMBER_DATA_DIR = previous;
 +      fs.rmSync(dataDir, { recursive: true, force: true });
 +    }
++  });
++
++  it('names the ordered plan of a goal prompt in the first turn\'s goal reminder', async () => {
++    const createSessionGoal = vi.fn(async () => undefined);
++    const { app } = createApp({ createSessionGoal });
++
++    await request(app)
++      .post('/api/openchamber/sessions/ses_source/send')
++      .send({ directory: '/repo/app', prompt: 'Do these in order:\n1. Fix the blocker\n2. Run the gates', model: 'openai/gpt-5.5', agent: 'build', goal: true })
++      .expect(200);
++
++    const reminder = sessionSyntheticMock.mock.calls.at(-1)[0].text;
++    expect(reminder).toContain('1. Fix the blocker\n2. Run the gates');
++    expect(reminder).toMatch(/first one in this list that is not yet done and verified/);
 +  });
 +
    it('dispatches a slash command and keeps the typed prompt as the goal objective', async () => {

@@ -1768,6 +1768,20 @@ describe('openchamber session routes', () => {
     }
   });
 
+  it('names the ordered plan of a goal prompt in the first turn\'s goal reminder', async () => {
+    const createSessionGoal = vi.fn(async () => undefined);
+    const { app } = createApp({ createSessionGoal });
+
+    await request(app)
+      .post('/api/openchamber/sessions/ses_source/send')
+      .send({ directory: '/repo/app', prompt: 'Do these in order:\n1. Fix the blocker\n2. Run the gates', model: 'openai/gpt-5.5', agent: 'build', goal: true })
+      .expect(200);
+
+    const reminder = sessionSyntheticMock.mock.calls.at(-1)[0].text;
+    expect(reminder).toContain('1. Fix the blocker\n2. Run the gates');
+    expect(reminder).toMatch(/first one in this list that is not yet done and verified/);
+  });
+
   it('dispatches a slash command and keeps the typed prompt as the goal objective', async () => {
     // v2 no longer publishes a command's template (`CommandInfo` is just name
     // and description), so the objective is what the user typed.
