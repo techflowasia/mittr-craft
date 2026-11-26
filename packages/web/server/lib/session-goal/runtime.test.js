@@ -1278,3 +1278,61 @@ describe('session goal continuation review', () => {
     expect(console.warn).toHaveBeenCalledWith('[session-goal] continuation review failed:', expect.anything());
   });
 });
+
+describe('two goals running at once', () => {
+  const sessions = {
+    ses_office: { directory: '/office', objective: 'Lane M: build the office engine in /office' },
+    ses_platform: { directory: '/platform', objective: 'Lane B: wire the office module in /platform' },
+  };
+
+  it('keeps each goal on its own session, objective and folder', async () => {
+    quiet();
+    const prompts = [];
+    vi.stubGlobal('fetch', vi.fn(async (input, init = {}) => {
+      const url = new URL(String(input));
+      const json = (data) => Response.json({ data });
+      if (url.pathname === '/api/session/active') return json({});
+      if (url.pathname === '/api/experimental/job') return json([]);
+      const [, , , id, tail] = url.pathname.split('/');
+      const session = sessions[id];
+      if (!session) return json({ data: [], cursor: {} });
+      if (tail === 'prompt') {
+        prompts.push({ id, directory: url.searchParams.get('directory'), text: JSON.parse(init.body).text });
+        return json({ id: `msg_next_${id}` });
+      }
+      if (tail === 'message') {
+        return json({
+          data: [
+            assistantRecord({ id: `msg_a_${id}`, sessionID: id, content: [{ type: 'text', text: `Still working on ${session.objective}` }] }),
+            { id: `msg_u_${id}`, sessionID: id, type: 'user', text: session.objective, time: { created: 1 } },
+          ],
+          cursor: null,
+        });
+      }
+      return json({ id, location: { directory: session.directory } });
+    }));
+    const goals = Object.fromEntries(Object.entries(sessions).map(([id, session], index) => [
+      id, activeGoal({ id: `goal_${index}`, objective: session.objective }),
+    ]));
+    const reviewContinuation = vi.fn(async () => ({}));
+    const { runtime } = makeRuntime({
+      readSessionMetadata: vi.fn(async (id) => ({ openchamber: { goal: goals[id] } })),
+      persistSessionGoal: vi.fn(async (id, _directory, goal) => { goals[id] = goal; }),
+      getSmallModelService: async () => ({ generateSmallModelText: async () => ({ text: smallModelSays({ remaining: true }) }) }),
+      reviewContinuation,
+    });
+
+    for (const [id, session] of Object.entries(sessions)) runtime.processPayload(idle(id), session.directory);
+    await vi.waitFor(() => expect(prompts).toHaveLength(2));
+
+    for (const [id, session] of Object.entries(sessions)) {
+      const own = prompts.filter((prompt) => prompt.id === id);
+      expect(own).toHaveLength(1);
+      expect(own[0].directory).toBe(session.directory);
+      expect(own[0].text).toContain(session.objective);
+      const other = Object.entries(sessions).find(([otherId]) => otherId !== id)[1];
+      expect(own[0].text).not.toContain(other.objective);
+      expect(reviewContinuation).toHaveBeenCalledWith(expect.objectContaining({ sessionId: id, directory: session.directory }));
+    }
+  });
+});
