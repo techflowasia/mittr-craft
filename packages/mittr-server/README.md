@@ -64,6 +64,26 @@ The global file is touched only when the server's user config is the file the en
 
 The system folder (`/Library/Application Support/opencode`) and the managed preferences plist (`/Library/Managed Preferences/ai.opencode.managed.plist`) outrank the global folder, but both need an administrator or MDM, and `@opencode/server` 2.3.2 exposes no setting that moves the system folder. Documents that connected integrations and organisation (well-known) sign-ins supply also load before the global folder; this was not probed. An allow written into the global `opencode.json` after the last managed-config build stays effective until the next build rewrites the lock.
 
+## Where sessions live in the engine database
+
+The engine keeps its sessions in `opencode.db` in its data home: `~/.local/share/mittrcraft/engine/opencode/opencode.db` for the production layout before accounts, `~/.local/share/mittrcraft/engine/accounts/<account>/opencode/opencode.db` once an account is active (`XDG_DATA_HOME` of the engine env names the one in use). Since OpenCode 2.x, and so in 2.7.3:
+
+| Table | Holds |
+| --- | --- |
+| `session_v2` | One row per session: `id`, `directory`, `title`, `parent_id`, `metadata`, token and cost totals, `idle_outcome`, times. |
+| `session_message` | Every record of every session, in order (`session_id`, `seq`, `type`, `time_created`, `data`). `type` is `user`, `assistant`, `synthetic`, `compaction`, `idle`, `system` and a few switch records; an assistant record's text and tool calls are in `data`, under `content[]`. |
+| `session_part` | Created by the schema, written by nothing: empty. |
+| `session`, `message`, `part` | The 1.x tables. 2.x copied them into the tables above once and never writes them again, so they stop at the day of the upgrade (24 Nov 2026 20:56 on the production Mac). A new session has no row there. |
+
+Read the database only with the app quit or read-only, for example:
+
+```sh
+sqlite3 -readonly ~/.local/share/mittrcraft/engine/opencode/opencode.db \
+  "select seq, type, datetime(time_created/1000,'unixepoch','localtime'), substr(data,1,200) from session_message where session_id = 'ses_…' order by seq"
+```
+
+`idle_outcome` is the engine's own word for how the last turn ended (`succeeded` means it ended without an error), not whether the work succeeded: a goal's outcome is the goal's own status, `openchamber.goal.status` with `statusReason`, in the session's metadata (`json_extract(metadata, '$.openchamber.goal')` on `session_v2`).
+
 ## First start on OpenCode 2.3
 
 `engine-upgrade.js` runs before every managed engine start, once per engine data home, so a second account is checked when it first becomes active.
