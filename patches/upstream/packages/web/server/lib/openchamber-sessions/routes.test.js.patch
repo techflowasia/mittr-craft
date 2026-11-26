@@ -1,8 +1,8 @@
 diff --git a/packages/web/server/lib/openchamber-sessions/routes.test.js b/packages/web/server/lib/openchamber-sessions/routes.test.js
-index d56d2c88a..dde111209 100644
+index d56d2c88a..a1967b957 100644
 --- a/packages/web/server/lib/openchamber-sessions/routes.test.js
 +++ b/packages/web/server/lib/openchamber-sessions/routes.test.js
-@@ -1741,6 +1741,47 @@ describe('openchamber session routes', () => {
+@@ -1741,6 +1741,48 @@ describe('openchamber session routes', () => {
        .toBeLessThan(sessionPromptMock.mock.invocationCallOrder[0]);
    });
  
@@ -43,6 +43,7 @@ index d56d2c88a..dde111209 100644
 +      .expect(200);
 +
 +    const reminder = sessionSyntheticMock.mock.calls.at(-1)[0].text;
++    expect(reminder).toContain('Working folder for this goal: /repo/app.');
 +    expect(reminder).toContain('1. Fix the blocker\n2. Run the gates');
 +    expect(reminder).toMatch(/first one in this list that is not yet done and verified/);
 +  });

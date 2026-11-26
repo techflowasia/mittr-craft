@@ -1,9 +1,9 @@
 diff --git a/packages/web/server/lib/session-goal/DOWNSTREAM.md b/packages/web/server/lib/session-goal/DOWNSTREAM.md
 new file mode 100644
-index 000000000..2f7cd59bc
+index 000000000..9ab071f84
 --- /dev/null
 +++ b/packages/web/server/lib/session-goal/DOWNSTREAM.md
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,41 @@
 +# Session goal: what this build changes
 +
 +`DOCUMENTATION.md` beside this file describes the goal runtime as upstream ships it. This build keeps that document as it is and lists here where its runtime behaves differently, so a later upstream update can be checked against both.
@@ -33,3 +33,15 @@ index 000000000..2f7cd59bc
 +### Why the runtime restates the order
 +
 +On 25 Nov a fresh goal went to step 33 of a task file (an hour of gates) while the blocker the objective put first was still open: the agent took the first unticked line of the file, not the stated order. The objective already held the order, but buried in the text; a short ordered list with the rule in every continuation keeps it in front of the agent each time.
++
++## The block reason names what the report needs from the user
++
++When the progress check finds that a turn waits on the user, upstream settles the goal as blocked with the reason `waiting for user input`. This build uses the report's own "Needs from the user" line instead (`report-lines.ts`), as `needs from you: <that line>`, cut to 200 characters, and keeps upstream's reason when the line is missing or says nothing. The settlement notification and the goal dialog show the reason, so the person learns what to do without opening the chat.
++
++## The working folder in every goal turn
++
++The first turn's goal reminder and every continuation name the session's folder in one plain line (`working-folder.ts`): run every command there, point git at it, and treat a repository named elsewhere in the conversation as other work. A continuation takes the folder from the session record and falls back to the folder the event named.
++
++### Why the folder is stated although tools already run there
++
++On 26 Nov a goal session in `mittr-office` ran `git -C` on another repository and reported that repository's branch. Its own commands all ran in its folder; the other path came from text about another session's work that had reached its conversation. A plain statement of the folder in every goal turn gives the agent the authoritative path next to whatever else the conversation holds.

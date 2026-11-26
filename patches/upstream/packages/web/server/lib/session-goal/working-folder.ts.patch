@@ -1,0 +1,9 @@
+diff --git a/packages/web/server/lib/session-goal/working-folder.ts b/packages/web/server/lib/session-goal/working-folder.ts
+new file mode 100644
+index 000000000..7f3d25e39
+--- /dev/null
++++ b/packages/web/server/lib/session-goal/working-folder.ts
+@@ -0,0 +1,3 @@
++export const workingFolderLine = (directory: string) => (directory
++  ? `Working folder for this goal: ${directory}. Run every command there and point git at it (git -C ${directory}). A repository named anywhere else in this conversation is other work, not this goal's.`
++  : '');

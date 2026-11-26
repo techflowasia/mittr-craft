@@ -27,6 +27,7 @@ import type { ControlErrorDetails } from '../openchamber-control/error.js';
 import { readObjective, writeObjective } from '../session-goal/objectives.js';
 import { objectiveToSteer, withSteer } from '../session-goal/steer.js';
 import { orderedPlanBlock } from '../session-goal/ordered-plan.js';
+import { workingFolderLine } from '../session-goal/working-folder.js';
 import { worktreeSetupOf } from '../projects/worktree-setup.js';
 import { createArchiveStore } from './archive-store.js';
 import type { ResponseRecoveryOwner } from '../session-response-recovery/owner.js';
@@ -1098,7 +1099,7 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
         if (goalInput.enabled) {
           await client.session.synthetic({
             sessionID,
-            text: [buildGoalIntroText(goalInput.tokenBudget), orderedPlanBlock(expandedPrompt)].filter(Boolean).join('\n\n'),
+            text: [buildGoalIntroText(goalInput.tokenBudget), workingFolderLine(directory), orderedPlanBlock(expandedPrompt)].filter(Boolean).join('\n\n'),
             resume: false,
           });
         }

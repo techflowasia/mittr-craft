@@ -1778,6 +1778,7 @@ describe('openchamber session routes', () => {
       .expect(200);
 
     const reminder = sessionSyntheticMock.mock.calls.at(-1)[0].text;
+    expect(reminder).toContain('Working folder for this goal: /repo/app.');
     expect(reminder).toContain('1. Fix the blocker\n2. Run the gates');
     expect(reminder).toMatch(/first one in this list that is not yet done and verified/);
   });

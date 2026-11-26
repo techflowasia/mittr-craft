@@ -697,6 +697,10 @@
     {
       "hook": "goal-plan",
       "why": "The first turn of a goal the server creates gets the same ordered plan in its goal reminder, so the stated order holds from the first step."
+    },
+    {
+      "hook": "goal-report",
+      "why": "The first turn's goal reminder names the session's folder in the same plain line as the continuations."
     }
   ],
   "packages/web/server/lib/opencode/DOCUMENTATION.md": [
@@ -903,6 +907,10 @@
     {
       "hook": "goal-plan",
       "why": "Records that the first turn and every continuation restate the objective's ordered plan."
+    },
+    {
+      "hook": "goal-report",
+      "why": "Records the report-based block reason and the working-folder line."
     }
   ],
   "packages/web/server/lib/session-goal/continuation-review.ts": [
@@ -919,6 +927,12 @@
     {
       "hook": "goal-plan",
       "why": "Reads the first ordered list of steps in a goal objective and writes the ordered-plan block the reminder and the continuations carry."
+    }
+  ],
+  "packages/web/server/lib/session-goal/report-lines.ts": [
+    {
+      "hook": "goal-report",
+      "why": "Reads the 'Needs from the user' line of a goal report into the reason a blocked goal shows and notifies."
     }
   ],
   "packages/web/server/lib/session-goal/runtime.ts": [
@@ -941,12 +955,22 @@
     {
       "hook": "goal-plan",
       "why": "A fresh goal took the first unticked step of a task file instead of the order its objective named. Every continuation now restates the ordered plan the objective holds, with the rule that the next step is the first one in that list not yet done and verified."
+    },
+    {
+      "hook": "goal-report",
+      "why": "A goal the progress check found waiting on the person was settled with the generic reason 'waiting for user input', and continuations named no folder, so an agent whose conversation mentioned another repository ran git there. The block reason is now the report's own 'Needs from the user' line, and every continuation names the session's folder in one plain line."
     }
   ],
   "packages/web/server/lib/session-goal/steer.ts": [
     {
       "hook": "goal-steer",
       "why": "Keeps an open goal's objective and appends a steer to it within the objective limit, and decides which goals a goal prompt steers instead of replacing."
+    }
+  ],
+  "packages/web/server/lib/session-goal/working-folder.ts": [
+    {
+      "hook": "goal-report",
+      "why": "Writes the one line that names a goal's working folder in its reminder and continuations."
     }
   ],
   "packages/web/server/lib/session-response-recovery/DOCUMENTATION.md": [

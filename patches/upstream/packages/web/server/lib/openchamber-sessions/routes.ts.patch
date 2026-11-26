@@ -1,20 +1,21 @@
 diff --git a/packages/web/server/lib/openchamber-sessions/routes.ts b/packages/web/server/lib/openchamber-sessions/routes.ts
-index 9cfe87b94..f0fa50f46 100644
+index 9cfe87b94..739496359 100644
 --- a/packages/web/server/lib/openchamber-sessions/routes.ts
 +++ b/packages/web/server/lib/openchamber-sessions/routes.ts
-@@ -25,8 +25,11 @@ import { buildGoalIntroText, createSessionGoal } from '../session-goal/create.js
+@@ -25,8 +25,12 @@ import { buildGoalIntroText, createSessionGoal } from '../session-goal/create.js
  import { OpenChamberControlError, asControlError, controlErrorFields } from '../openchamber-control/error.js';
  import type { ControlErrorDetails } from '../openchamber-control/error.js';
  import { readObjective, writeObjective } from '../session-goal/objectives.js';
 +import { objectiveToSteer, withSteer } from '../session-goal/steer.js';
 +import { orderedPlanBlock } from '../session-goal/ordered-plan.js';
++import { workingFolderLine } from '../session-goal/working-folder.js';
  import { worktreeSetupOf } from '../projects/worktree-setup.js';
  import { createArchiveStore } from './archive-store.js';
 +import type { ResponseRecoveryOwner } from '../session-response-recovery/owner.js';
  import { createOpenCodeSessionArchive, createSessionArchive } from './session-archive.js';
  import { applyForkInheritance } from './fork-inheritance.js';
  import { createOpenCodeClient as defaultCreateOpenCodeClient } from './opencode-client.js';
-@@ -138,6 +141,7 @@ export interface SessionServiceDependencies {
+@@ -138,6 +142,7 @@ export interface SessionServiceDependencies {
    resolveWorktreeTopLevel?: typeof resolveWorktreeTopLevelDefault;
    validateWorktreeDirectory?: typeof validateWorktreeDirectoryDefault;
    resolveAutoSelection?: ReturnType<typeof createRoutingRuntime>['resolveAutoSelection'] | null;
@@ -22,7 +23,7 @@ index 9cfe87b94..f0fa50f46 100644
    isAutoReady?: (() => Promise<boolean>) | null;
    readProjectSetup?: ((projectID: string) => Promise<WorktreeSetupInput>) | null;
  }
-@@ -185,6 +189,7 @@ interface DispatchInput extends SessionSelectionInput {
+@@ -185,6 +190,7 @@ interface DispatchInput extends SessionSelectionInput {
    authHeaders: ReturnType<SessionServiceDependencies['getOpenCodeAuthHeaders']>;
    prompt: string;
    goalInput: Extract<GoalInput, { ok: true }>;
@@ -30,7 +31,7 @@ index 9cfe87b94..f0fa50f46 100644
    clearResponseStyle?: boolean;
    promptedBySessionId?: string | null;
  }
-@@ -707,6 +712,7 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
+@@ -707,6 +713,7 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
      resolveWorktreeTopLevel = resolveWorktreeTopLevelDefault,
      validateWorktreeDirectory = validateWorktreeDirectoryDefault,
      resolveAutoSelection = null,
@@ -38,7 +39,7 @@ index 9cfe87b94..f0fa50f46 100644
      isAutoReady = null,
      readProjectSetup = null,
    } = dependencies;
-@@ -729,6 +735,7 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
+@@ -729,6 +736,7 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
      baseUrl: openCodeBaseUrl(),
      headers: getOpenCodeAuthHeaders(),
      directory,
@@ -46,7 +47,7 @@ index 9cfe87b94..f0fa50f46 100644
    });
  
    const broadcastArchived = (sessionID: string, archivedAt: number | null) => {
-@@ -988,6 +995,7 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
+@@ -988,6 +996,7 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
      requestedAgent,
      requestedVariant,
      reuseSessionSelection = false,
@@ -54,7 +55,7 @@ index 9cfe87b94..f0fa50f46 100644
      clearResponseStyle = true,
      promptedBySessionId = null,
    }: DispatchInput): Promise<DispatchResult> => {
-@@ -1025,12 +1033,15 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
+@@ -1025,12 +1034,15 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
        }
      }
      if (goalInput.enabled) {
@@ -71,16 +72,16 @@ index 9cfe87b94..f0fa50f46 100644
          tokenBudget: goalInput.tokenBudget,
          providerID: model.providerID,
          modelID: model.modelID,
-@@ -1087,7 +1098,7 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
+@@ -1087,7 +1099,7 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
          if (goalInput.enabled) {
            await client.session.synthetic({
              sessionID,
 -            text: buildGoalIntroText(goalInput.tokenBudget),
-+            text: [buildGoalIntroText(goalInput.tokenBudget), orderedPlanBlock(expandedPrompt)].filter(Boolean).join('\n\n'),
++            text: [buildGoalIntroText(goalInput.tokenBudget), workingFolderLine(directory), orderedPlanBlock(expandedPrompt)].filter(Boolean).join('\n\n'),
              resume: false,
            });
          }
-@@ -1170,6 +1181,8 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
+@@ -1170,6 +1182,8 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
      if (!parsed.ok) {
        throw new OpenChamberControlError(parsed.error, 400);
      }
@@ -89,7 +90,7 @@ index 9cfe87b94..f0fa50f46 100644
      return sessionArchive.archive(parsed.ids, parsed.archivedAt);
    };
  
-@@ -1418,6 +1431,8 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
+@@ -1418,6 +1432,8 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
      const goalInput = resolveGoalInput(payload, prompt);
      if (!goalInput.ok) throw new OpenChamberControlError(goalInput.error, 400);
      const requestedModel = resolveRequestedModel(payload);
@@ -98,7 +99,7 @@ index 9cfe87b94..f0fa50f46 100644
  
      let targetSessionID = sourceSessionID;
      let targetSession = null;
-@@ -1482,6 +1497,7 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
+@@ -1482,6 +1498,7 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
          requestedAgent: asNonEmptyString(payload.agent),
          requestedVariant: asNonEmptyString(payload.variant),
          reuseSessionSelection: true,
