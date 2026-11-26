@@ -15,7 +15,8 @@ const settingsFile = (dataDir) => path.join(dataDir, 'mittr-settings.json');
 
 const DEFAULT_TOOLS = { computer: true, chrome: true, chromeProfile: null, chromeHeaded: true, chromeApprovedHosts: [], widgets: true };
 const DEFAULT_VOICE = { stepCap: 8, replyMaxChars: 8000 };
-const stored = (showOtherProviders, tools = DEFAULT_TOOLS, voice = DEFAULT_VOICE, suggestionStyle = 'next-step', sidebarSide = 'left') => ({ showOtherProviders, tools, voice, suggestionStyle, sidebarSide });
+const DEFAULT_GOAL = { stallMinutes: 30 };
+const stored = (showOtherProviders, tools = DEFAULT_TOOLS, voice = DEFAULT_VOICE, suggestionStyle = 'next-step', sidebarSide = 'left', goal = DEFAULT_GOAL) => ({ showOtherProviders, tools, voice, suggestionStyle, sidebarSide, goal });
 
 test('missing settings read as switch OFF, with no warning', async (t) => {
   const dataDir = tempDataDir(t);
@@ -397,4 +398,23 @@ test('update stores the sidebar side, keeps the other settings, and refuses any 
   await settings.update({ tools: { computer: false } });
   assert.equal((await settings.read()).sidebarSide, 'right', 'a tools write keeps the side');
   assert.equal((await settings.update({ sidebarSide: 'left' })).sidebarSide, 'left');
+});
+
+test('the stuck-goal notice reads 30 minutes by default, keeps 0 (off) to 1440, and refuses the rest', async (t) => {
+  const dataDir = tempDataDir(t);
+  const settings = createMittrSettings({ dataDir, logger: recordingLogger() });
+  assert.deepEqual((await settings.read()).goal, { stallMinutes: 30 });
+  for (const [goal, expected] of [[{ stallMinutes: 0 }, 0], [{ stallMinutes: 1440 }, 1440], [{ stallMinutes: -1 }, 30], [{ stallMinutes: 2.5 }, 30], [{ stallMinutes: '10' }, 30], ['soon', 30]]) {
+    fs.writeFileSync(settingsFile(dataDir), JSON.stringify({ goal }));
+    assert.equal((await settings.read()).goal.stallMinutes, expected, JSON.stringify(goal));
+  }
+
+  fs.rmSync(settingsFile(dataDir));
+  await settings.update({ suggestionStyle: 'unfinished-only' });
+  assert.deepEqual((await settings.update({ goal: { stallMinutes: 45 } })).goal, { stallMinutes: 45 });
+  assert.equal((await settings.read()).suggestionStyle, 'unfinished-only');
+  for (const goal of [{ stallMinutes: -5 }, { stallMinutes: 1441 }, { stallMinutes: 1.5 }, { other: 1 }, []]) {
+    await assert.rejects(settings.update({ goal }), TypeError, JSON.stringify(goal));
+  }
+  assert.deepEqual((await settings.read()).goal, { stallMinutes: 45 });
 });

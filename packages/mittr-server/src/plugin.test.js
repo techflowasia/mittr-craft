@@ -13,7 +13,7 @@ import { engineBases } from './engine-home.js';
 import { BACKUP_DIR, ENGINE_V1_HISTORY } from './engine-upgrade.js';
 import { fakeEngineContext, listen, serve, until } from './mittr/test-helpers.js';
 import { mintLocalToken } from './mittr/local-token.js';
-import setup, { setupMittrServer } from './plugin.js';
+import setup, { goalGuardHooks, setupMittrServer } from './plugin.js';
 import { LDAP_ENV } from './ui-auth/test-fixtures.js';
 
 const ACCOUNT = '0123456789abcdef';
@@ -887,4 +887,40 @@ test('an account whose chats are still in the 1.x format is never switched to ov
   assert.match(refused.body.error, /MittrCraft 2\.1\.1/);
   assert.equal(engine.restarts.length, restarts + 1);
   assert.equal((await call('GET', '/api/mittr/auth/status')).body.userId, 'u-a');
+});
+
+test('the goal guard tells the person through the server\'s notifications and reads work state from the session status', async () => {
+  const calls = [];
+  const control = {
+    execute: async (...args) => {
+      calls.push(args);
+      if (args[0] === 'session.status') return { sessionStatus: { type: args[1].sessionId === 'ses_busy' ? 'busy' : 'idle' } };
+      return { delivered: true };
+    },
+  };
+  const hooks = goalGuardHooks({ control, stallMinutes: async () => 45 });
+
+  await hooks.notify({ sessionId: 'ses_busy', directory: '/repo', title: 'Goal may be stuck', body: 'No new change for 45 minutes in /repo.' });
+  assert.deepEqual(calls[0], ['notify.send', { title: 'Goal may be stuck', body: 'No new change for 45 minutes in /repo.', showWhenFocused: true }, '/repo', { contextSessionId: 'ses_busy' }]);
+  assert.equal(await hooks.isWorking('ses_busy', '/repo'), true);
+  assert.equal(await hooks.isWorking('ses_idle', '/repo'), false);
+  assert.deepEqual(calls[1], ['session.status', { sessionId: 'ses_busy', directory: '/repo' }]);
+  assert.equal(await hooks.stallMinutes(), 45);
+  assert.equal(await hooks.worktreeState(path.join(os.tmpdir(), 'no-such-goal-folder')), null);
+});
+
+test('the server plugin reads the stuck-goal minutes from MittrCraft\'s own settings', async (t) => {
+  const home = tempHome(t);
+  const dataDir = prodLayout(home);
+  fs.writeFileSync(path.join(dataDir, 'mittr-settings.json'), JSON.stringify({ goal: { stallMinutes: 12 } }));
+  const plugin = await setupMittrServer({
+    dataDir,
+    logger: recordingLogger(),
+    env: {},
+    homeDir: home,
+    context: { app: express(), express, dataDir, logger: recordingLogger(), host: null, ...fakeEngineContext({ port: 4100 }).context },
+  });
+  t.after(() => plugin.dispose());
+
+  assert.equal(await plugin.goalStallMinutes(), 12);
 });

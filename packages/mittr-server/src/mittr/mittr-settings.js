@@ -38,6 +38,17 @@ const PARKED_TOOL_KEYS = Object.freeze({
 export const VOICE_STEP_CAP = Object.freeze({ fallback: 8, min: 1, max: 20 });
 export const VOICE_REPLY_MAX_CHARS = Object.freeze({ fallback: 8000, min: 1000, max: 30000 });
 
+export const GOAL_STALL_MINUTES = Object.freeze({ fallback: 30, min: 0, max: 1440 });
+
+const goalOf = (stored) => {
+  const goal = isPlainObject(stored) ? stored : {};
+  return { stallMinutes: Number.isInteger(goal.stallMinutes) && goal.stallMinutes >= GOAL_STALL_MINUTES.min && goal.stallMinutes <= GOAL_STALL_MINUTES.max ? goal.stallMinutes : GOAL_STALL_MINUTES.fallback };
+};
+
+const GOAL_FIELDS = Object.freeze({
+  stallMinutes: (value) => Number.isInteger(value) && value >= GOAL_STALL_MINUTES.min && value <= GOAL_STALL_MINUTES.max,
+});
+
 const PARKED_VOICE_KEYS = Object.freeze({ voiceStepCap: 'stepCap', voiceReplyMaxChars: 'replyMaxChars' });
 
 const inRange = (value, { min, max }) => Number.isInteger(value) && value >= min && value <= max;
@@ -113,6 +124,7 @@ const settingsOf = (stored) => ({
   voice: voiceOf(stored.voice),
   suggestionStyle: suggestionStyleOf(stored.suggestionStyle),
   sidebarSide: sidebarSideOf(stored.sidebarSide),
+  goal: goalOf(stored.goal),
 });
 
 const checkToolPatch = (patch) => {
@@ -129,13 +141,21 @@ const checkVoicePatch = (patch) => {
   }
 };
 
+const checkGoalPatch = (patch) => {
+  if (!isPlainObject(patch)) throw new TypeError('goal must be an object of goal settings');
+  for (const [key, value] of Object.entries(patch)) {
+    if (!Object.hasOwn(GOAL_FIELDS, key) || !GOAL_FIELDS[key](value)) throw new TypeError(`Unknown or invalid goal setting: ${key}`);
+  }
+};
+
 const checkPatch = (patch) => {
-  if (!isPlainObject(patch) || !['showOtherProviders', 'tools', 'voice', 'suggestionStyle', 'sidebarSide'].some((key) => Object.hasOwn(patch, key))) {
+  if (!isPlainObject(patch) || !['showOtherProviders', 'tools', 'voice', 'suggestionStyle', 'sidebarSide', 'goal'].some((key) => Object.hasOwn(patch, key))) {
     throw new TypeError(`${INVALID_SWITCH}, or tools must be given`);
   }
   if (Object.hasOwn(patch, 'showOtherProviders') && !isBoolean(patch.showOtherProviders)) throw new TypeError(INVALID_SWITCH);
   if (Object.hasOwn(patch, 'tools')) checkToolPatch(patch.tools);
   if (Object.hasOwn(patch, 'voice')) checkVoicePatch(patch.voice);
+  if (Object.hasOwn(patch, 'goal')) checkGoalPatch(patch.goal);
   if (Object.hasOwn(patch, 'suggestionStyle') && !isSuggestionStyle(patch.suggestionStyle)) throw new TypeError(INVALID_SUGGESTION_STYLE);
   if (Object.hasOwn(patch, 'sidebarSide') && !isSidebarSide(patch.sidebarSide)) throw new TypeError(INVALID_SIDEBAR_SIDE);
 };
@@ -147,6 +167,7 @@ const storedFieldsOf = (stored) => {
   if (Object.hasOwn(stored, 'voice')) fields.voice = voiceOf(stored.voice);
   if (Object.hasOwn(stored, 'suggestionStyle')) fields.suggestionStyle = suggestionStyleOf(stored.suggestionStyle);
   if (Object.hasOwn(stored, 'sidebarSide')) fields.sidebarSide = sidebarSideOf(stored.sidebarSide);
+  if (Object.hasOwn(stored, 'goal')) fields.goal = goalOf(stored.goal);
   if (stored.dictationCarried === true) fields.dictationCarried = true;
   return fields;
 };
@@ -160,7 +181,7 @@ const storedFieldsOf = (stored) => {
  * engine locked to Mittr. A damaged file is reported once.
  *
  * `update(patch)` takes an explicit true or false, a tools patch, a voice
- * patch, a suggestion style, a sidebar side, or several, and returns what it stored. Updates run one at a time, each on what the one
+ * patch, a suggestion style, a sidebar side, a goal patch, or several, and returns what it stored. Updates run one at a time, each on what the one
  * before it stored, and each writes a private (0600) temp file and renames it
  * over the old one, so a reader never sees half a file. A damaged file is
  * replaced.
@@ -205,6 +226,7 @@ export function createMittrSettings({ dataDir, logger = console }) {
     if (Object.hasOwn(patch, 'voice')) next.voice = voiceOf({ ...voiceOf(next.voice), ...patch.voice });
     if (Object.hasOwn(patch, 'suggestionStyle')) next.suggestionStyle = patch.suggestionStyle;
     if (Object.hasOwn(patch, 'sidebarSide')) next.sidebarSide = patch.sidebarSide;
+    if (Object.hasOwn(patch, 'goal')) next.goal = goalOf({ ...goalOf(next.goal), ...patch.goal });
     await write(next);
     return settingsOf(next);
   });

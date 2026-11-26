@@ -195,6 +195,6 @@ test('the measured turn of 25 Nov reads as a loop on more than one count', () =>
 test('a turn with no tool calls has nothing to count', () => {
   const summary = summarizeTurn([{ id: 'msg_1', type: 'assistant', content: [{ type: 'text', text: 'Done.' }] }, { id: 'msg_2', type: 'compaction' }]);
 
-  assert.deepEqual(summary, { calls: 0, failed: 0, edits: 0, noopEdits: 0, repeat: null, changedFiles: false });
+  assert.deepEqual(summary, { calls: 0, failed: 0, edits: 0, noopEdits: 0, passedTests: 0, repeat: null, changedFiles: false });
   assert.deepEqual(loopSigns(summary), []);
 });

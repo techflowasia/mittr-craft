@@ -17,6 +17,7 @@ import { createEnablementStore } from './enablement.js';
 import { engineEnvFragment, engineEnvPluginDir, materializeEngineEnvPlugin } from './engine-env-plugin.js';
 import { engineLeftOutFragment } from './engine-left-out.js';
 import { ensureMittrCredential, forgetMittrCredential } from './engine-credential.js';
+import { registerGoalSettingsRoutes } from './goal-settings-routes.js';
 import { identityFragment, identityPluginDir, materializeIdentityPlugin } from './identity.js';
 import { registerMittrIntegrationsRoutes } from './integrations-routes.js';
 import { mintLocalToken } from './local-token.js';
@@ -699,6 +700,7 @@ export function setupMittr(context, {
   void suggestionStyle.load(() => mittrSettings.read());
   registerChatSettingsRoutes(app, { express, host, requestScope, mittrSettings, suggestionStyle, logger });
   registerAppearanceSettingsRoutes(app, { express, host, requestScope, mittrSettings, logger });
+  registerGoalSettingsRoutes(app, { express, host, requestScope, mittrSettings, logger });
 
   // Sets the engine's models; a failure is logged and waits for the next
   // sync or start, never thrown into a route or the server.
@@ -746,6 +748,7 @@ export function setupMittr(context, {
     widgets,
     managedConfig,
     neverAutoAnswer: tools.neverAutoAnswer,
+    goalStallMinutes: async () => (await mittrSettings.read()).goal.stallMinutes,
     applyModels,
     dispose: async () => {
       disposed = true;

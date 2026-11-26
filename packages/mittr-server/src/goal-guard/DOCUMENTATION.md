@@ -14,7 +14,7 @@ The guard owns loop signs, the per-goal warning state and the checkpoint refs un
 - A turn only blocks when the user message that opened it contains the warning the guard gave last, so the warning reached the agent. A review that outlasted the runtime's timeout, or a continuation dropped because the person wrote meanwhile, leaves the next turn opened by other text, and that turn is warned again rather than blocked.
 - A resumed goal starts with no warning outstanding and no stalled turns, and the turn that stopped it is not judged again.
 - A failed turn read is logged and judges nothing; the HEAD and tree it saw are not kept, so a commit made meanwhile still counts on the next turn. A failed checkpoint is logged and the turn is judged on its own records. The goal goes on either way.
-- Only a turn with a `repeat`, `noopEdits` or `failures` sign can block. A `stalled` sign alone warns, every turn it lasts, so a goal that watches CI, researches or works through tools outside the folder is never stopped by it.
+- Only a turn with a `repeat`, `noopEdits` or `failures` sign, or a final report that says the agent stopped, can block. A `stalled` sign alone warns, every turn it lasts, so a goal that watches CI, researches or works through tools outside the folder is never stopped by it.
 - State lives in memory per session, for the newest 200 sessions. A server restart starts every goal's count again.
 
 ## Loop signs
@@ -35,6 +35,18 @@ A new file state is a step whose OpenCode snapshot ends on a tree the turn has n
 The first turn with any sign puts a plain warning in the continuation: what the agent repeated, then "change your approach, or stop and report plainly what blocks you". When the next turn, opened by that warning, has a `repeat`, `noopEdits` or `failures` sign, the guard asks the runtime to settle the goal as `blocked` with a reason such as `looping: same command "npx jest lead.spec.ts" 35 times`, cut to 200 characters. A turn with only `stalled` gets a progress reminder that asks the agent to say in its report when it waits on something outside the folder. A turn without a sign clears the warning.
 
 Known limits, from review and not measured: a failing check polled three or more times with the same answer (a health check that keeps answering 503) shows the `repeat` sign. Without OpenCode snapshots (a folder that is not a git work tree, or snapshots switched off), edits made through shell commands such as `sed -i` do not count as a change between repeats.
+
+## A report that says the agent stopped
+
+The guard reads the turn's final report, the text of its last record that has any. When a sentence there says the agent stopped (`I had to stop at…`, `I cannot continue…`, `made no progress`, `I'm blocked on…`, a line that starts with `Blocked`), the guard asks the runtime to settle the goal as `blocked` with `agent stopped: <that sentence>`, cut to 200 characters, before any loop sign is weighed (`stop-report.js`). The settlement notification and the goal dialog then show why it stopped, where before the goal reopened with the same objective. A sentence that also says nothing blocks it (`Blocked: nothing`, `not blocked`, `no blockers`) does not count, nor does stopping a thing (`I had to stop the dev server`). A resumed goal is never blocked by the report that stopped it: Resume is the person's answer to it.
+
+Known limit: the phrases are English. A report written in another language is judged by the progress check alone.
+
+## Stuck-goal notice
+
+The person is told, through the server's own notifications (`notify.send`: desktop, the app and push), when a goal has had no new change in its folder, no commit and no passing test for the minutes set in `mittr-settings.json` under `goal.stallMinutes` (30 by default, 0 turns it off, at most 1,440; `GET` and `PUT /api/mittr/goal/settings` read and change it, the change from this Mac only). The guard looks at each turn it reviews: a changed file, a commit, a changed worktree or a test command that passed (a shell command naming a test runner, exit 0, no failing output) counts as progress. Every minute it also reads each watched goal folder's HEAD, diff and new file names, so a long turn that never ends is caught too; that check only notifies while the session is working (`session.status` busy), since an idle session either gets a continuation, which the review checks, or has settled. One notice per stall: progress starts the clock again. The guard warns in the log as well.
+
+Known limits: a goal paused while the person works in the same session by hand is still watched while that session is busy. New files are compared by name, so editing a new file again does not count until it is committed or staged.
 
 ## Checkpoints
 

@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { STALLED_TURN_LIMIT } from './loop-signs.js';
 import { createGoalGuard } from './index.js';
-import { edit, noopEdit, read, shell, step } from './test-records.js';
+import { edit, noopEdit, read, say, shell, step } from './test-records.js';
 
 const SESSION = 'ses_1';
 const input = (extra = {}) => ({ sessionId: SESSION, directory: '/repo', goalId: 'goal_1', resumed: false, ...extra });
@@ -268,4 +268,118 @@ test('a commit made while the turn could not be read still counts as progress on
   await guard.review(input());
 
   assert.deepEqual(await guard.review(input()), { note: '' });
+});
+
+const stoppedTurn = (key) => ({ key, records: [step(read('jest.config.ts')), step(say('I had to stop at G17R: the jest config cannot load. I made no commits.\nDone: nothing'))] });
+
+test('a turn whose report says the agent stopped settles the goal as blocked with that sentence', async () => {
+  const guard = guardWith([stoppedTurn('msg_a')]);
+
+  assert.deepEqual(await guard.review(input()), { block: 'agent stopped: I had to stop at G17R: the jest config cannot load.' });
+});
+
+test('a resumed goal is not blocked again by the report that stopped it', async () => {
+  const guard = guardWith([stoppedTurn('msg_a')]);
+
+  const answer = await guard.review(input({ resumed: true }));
+  assert.equal(answer.block, undefined);
+});
+
+const MINUTE = 60_000;
+const watchedGuard = ({ turns = [idleTurn('msg_a')], working = true, minutes = 30, folder = () => 'tree-1' } = {}) => {
+  let clock = 0;
+  let index = 0;
+  const notices = [];
+  const guard = createGoalGuard({
+    readTurn: async () => ({ opener: '', ...turns[Math.min(index++, turns.length - 1)] }),
+    probe: async () => null,
+    sweep: async () => {},
+    remove: async () => {},
+    logger: silent,
+    now: () => clock,
+    stallMinutes: async () => minutes,
+    notify: async (notice) => { notices.push(notice); },
+    isWorking: async () => working,
+    worktreeState: async () => folder(clock),
+    watchEveryMs: 0,
+  });
+  return { guard, notices, at: (minute) => { clock = minute * MINUTE; } };
+};
+
+test('a goal with no new change, commit or passing test for the set minutes notifies the person once while it works', async () => {
+  const { guard, notices, at } = watchedGuard();
+  await guard.review(input());
+
+  at(29);
+  await guard.watch();
+  assert.equal(notices.length, 0);
+
+  at(31);
+  await guard.watch();
+  assert.equal(notices.length, 1);
+  assert.equal(notices[0].sessionId, SESSION);
+  assert.equal(notices[0].directory, '/repo');
+  assert.match(notices[0].title, /stuck/i);
+  assert.match(notices[0].body, /30 minutes/);
+
+  at(50);
+  await guard.watch();
+  assert.equal(notices.length, 1);
+});
+
+test('a change in the folder starts the clock again, and a later stall notifies again', async () => {
+  const { guard, notices, at } = watchedGuard({ folder: (clock) => (clock < 20 * MINUTE ? 'tree-1' : 'tree-2') });
+  await guard.review(input());
+  at(5);
+  await guard.watch();
+
+  at(31);
+  await guard.watch();
+  assert.equal(notices.length, 0);
+
+  at(60);
+  await guard.watch();
+  assert.equal(notices.length, 0);
+
+  at(62);
+  await guard.watch();
+  assert.equal(notices.length, 1);
+});
+
+test('a passing test in a turn counts as progress', async () => {
+  const testTurn = { key: 'msg_b', records: [step(shell('npx jest lead.spec.ts', 'Tests: 3 passed, 3 total', 0))] };
+  const { guard, notices, at } = watchedGuard({ turns: [idleTurn('msg_a'), testTurn] });
+  await guard.review(input());
+  at(25);
+  await guard.review(input());
+
+  at(40);
+  await guard.watch();
+  assert.equal(notices.length, 0);
+});
+
+test('a stall found when a turn ends notifies too', async () => {
+  const { guard, notices, at } = watchedGuard({ turns: [idleTurn('msg_a'), idleTurn('msg_b')] });
+  await guard.review(input());
+  at(31);
+  await guard.review(input());
+
+  assert.equal(notices.length, 1);
+});
+
+test('an idle session, a setting of 0 and an ended goal send no notice', async () => {
+  for (const options of [{ working: false }, { minutes: 0 }]) {
+    const { guard, notices, at } = watchedGuard(options);
+    await guard.review(input());
+    at(90);
+    await guard.watch();
+    assert.equal(notices.length, 0);
+  }
+
+  const { guard, notices, at } = watchedGuard();
+  await guard.review(input());
+  await guard.ended({ sessionId: SESSION, directory: '/repo', reason: 'complete' });
+  at(90);
+  await guard.watch();
+  assert.equal(notices.length, 0);
 });

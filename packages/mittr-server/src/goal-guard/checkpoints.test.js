@@ -14,6 +14,7 @@ import {
   recordCheckpoint,
   removeCheckpoints,
   sweepCheckpoints,
+  worktreeState,
 } from './checkpoints.js';
 
 const SESSION = 'ses_decfc5c5affer72abO44MN00fY';
@@ -259,4 +260,27 @@ test('the sweep deletes checkpoints older than 14 days and keeps newer ones', as
   await sweepCheckpoints({ directory: root, now: Date.parse('2026-11-26T00:00:00Z') });
 
   assert.deepEqual(git(root, 'for-each-ref', '--format=%(refname)', 'refs/mittrcraft/goal/').split('\n'), [`refs/mittrcraft/goal/${SESSION}/1`]);
+});
+
+test('the folder state moves with a commit, an edit or a new file, and stays put otherwise', async () => {
+  const root = repository();
+  const start = await worktreeState({ directory: root });
+  assert.equal(typeof start, 'string');
+  assert.equal(await worktreeState({ directory: root }), start);
+
+  fs.writeFileSync(path.join(root, 'lead.ts'), 'export const kept = 2;\n');
+  const edited = await worktreeState({ directory: root });
+  assert.notEqual(edited, start);
+  fs.writeFileSync(path.join(root, 'lead.ts'), 'export const kept = 3;\n');
+  const editedAgain = await worktreeState({ directory: root });
+  assert.notEqual(editedAgain, edited);
+
+  fs.writeFileSync(path.join(root, 'new.ts'), 'new\n');
+  const added = await worktreeState({ directory: root });
+  assert.notEqual(added, editedAgain);
+
+  git(root, 'add', '.');
+  git(root, 'commit', '-q', '-m', 'more');
+  assert.notEqual(await worktreeState({ directory: root }), added);
+  assert.equal(await worktreeState({ directory: path.join(root, 'missing') }), null);
 });

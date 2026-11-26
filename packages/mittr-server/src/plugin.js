@@ -11,6 +11,7 @@ import { bundledRipgrep, placeEngineRipgrep } from './engine-ripgrep.js';
 import { engineImportsV1 } from './engine-import.js';
 import { createEngineUpgrade } from './engine-upgrade.js';
 import { ensureGitIdentityStore } from './git-identities.js';
+import { worktreeState } from './goal-guard/checkpoints.js';
 import { createGoalGuard } from './goal-guard/index.js';
 import { setupMittr } from './mittr/index.js';
 import { MITTR_SETTINGS_KEYS, UPSTREAM_SETTINGS_KEYS, migrateSettingsOnce } from './settings.js';
@@ -165,14 +166,16 @@ export const setupMittrServer = async ({ dataDir, logger, env, homeDir, context 
     companySignIn: companySignIn.enabled,
     resourcesDir,
   });
-  const goalGuard = createGoalGuard({ opencode: context.opencode, logger });
+  const goalGuard = createGoalGuard({ opencode: context.opencode, logger, ...goalGuardHooks({ control: context.control, stallMinutes: mittr.goalStallMinutes }) });
   return {
     engineEnv: async () => ({ ...(await baseEngineEnv(mittr.engineHome())), ...(await mittr.engineEnv()), ...withheldNow() }),
     managedConfig: mittr.managedConfig,
     neverAutoAnswer: mittr.neverAutoAnswer,
     goalContinuation: goalGuard.review,
     goalEnded: goalGuard.ended,
+    goalStallMinutes: mittr.goalStallMinutes,
     dispose: async () => {
+      goalGuard.dispose();
       try {
         await mittr.dispose();
       } finally {
@@ -181,6 +184,13 @@ export const setupMittrServer = async ({ dataDir, logger, env, homeDir, context 
     },
   };
 };
+
+export const goalGuardHooks = ({ control, stallMinutes }) => ({
+  notify: ({ sessionId, directory, title, body }) => control.execute('notify.send', { title, body, showWhenFocused: true }, directory, { contextSessionId: sessionId }),
+  isWorking: async (sessionId, directory) => (await control.execute('session.status', { sessionId, directory }))?.sessionStatus?.type === 'busy',
+  stallMinutes,
+  worktreeState: (directory) => worktreeState({ directory }),
+});
 
 export default async function setup(context) {
   const { dataDir, logger } = context;
