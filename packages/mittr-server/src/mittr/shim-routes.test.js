@@ -1040,3 +1040,62 @@ test('diagnostic logger failure does not change length error delivery', async (t
   const { request } = await shim(t, { upstreamV1: upstream.v1, logger });
   assert.match(await readAll(await request('/chat/completions')), /response_length_limit/);
 });
+
+const LEAKED = 'The required checks confirm `pwd` is `/Users/techflow/Documents/mittr-office`, branch `feat/headless-server`. I will work on Lane M only.';
+const TOOL_FRAME = frame({ tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name: 'edit', arguments: '{}' } }] });
+
+test('an answer that opens with another session\'s answer is withheld and asked for once more', async (t) => {
+  const answers = [
+    [frame({ role: 'assistant', content: LEAKED }), DONE],
+    [frame({ role: 'assistant', content: LEAKED }), TOOL_FRAME, DONE],
+    [frame({ role: 'assistant', content: 'Editing the spec now.' }), TOOL_FRAME, DONE],
+  ];
+  const upstream = await platform(t, async (req, res) => answerStream(answers.shift())(req, res));
+  const logger = recordingLogger();
+  const { request } = await shim(t, { upstreamV1: upstream.v1, logger });
+
+  assert.match(await readAll(await request('/chat/completions', { headers: { 'x-opencode-session-id': 'ses_a' } })), /Lane M only/);
+  const response = await request('/chat/completions', { headers: { 'x-opencode-session-id': 'ses_b' } });
+  const text = await readAll(response);
+
+  assert.equal(response.status, 200);
+  assert.doesNotMatch(text, /Lane M only/);
+  assert.match(text, /Editing the spec now\./);
+  assert.match(text, /call_1/);
+  assert.equal(upstream.requests.length, 3);
+  assert.deepEqual(upstream.requests[2].body, upstream.requests[1].body);
+  assert.ok(logger.lines.warn.some((line) => line.includes('ses_b') && line.includes('another session')));
+});
+
+test('an answer that crosses again is ended with an error and none of the other session\'s text', async (t) => {
+  const answers = [
+    [frame({ content: LEAKED }), DONE],
+    [frame({ content: LEAKED }), TOOL_FRAME, DONE],
+    [frame({ content: LEAKED }), TOOL_FRAME, DONE],
+  ];
+  const upstream = await platform(t, async (req, res) => answerStream(answers.shift())(req, res));
+  const { request } = await shim(t, { upstreamV1: upstream.v1, logger: recordingLogger() });
+
+  await readAll(await request('/chat/completions', { headers: { 'x-opencode-session-id': 'ses_a' } }));
+  const text = await readAll(await request('/chat/completions', { headers: { 'x-opencode-session-id': 'ses_b' } }));
+
+  assert.doesNotMatch(text, /Lane M only/);
+  assert.match(text, /answer_crossed_sessions/);
+  assert.match(text, /\[DONE\]/);
+  assert.equal(upstream.requests.length, 3);
+});
+
+test('a complete answer that repeats another session\'s answer is asked for once more', async (t) => {
+  const reply = (content) => ({ choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }] });
+  const answers = [reply(LEAKED), reply(LEAKED), reply('Editing the spec now.')];
+  const upstream = await platform(t, async (req, res) => answerJson(200, answers.shift())(req, res));
+  const { request } = await shim(t, { upstreamV1: upstream.v1, logger: recordingLogger() });
+  const body = { ...REQUEST, stream: false };
+
+  await readAll(await request('/chat/completions', { body, headers: { 'x-opencode-session-id': 'ses_a' } }));
+  const response = await request('/chat/completions', { body, headers: { 'x-opencode-session-id': 'ses_b' } });
+
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).choices[0].message.content, 'Editing the spec now.');
+  assert.equal(upstream.requests.length, 3);
+});

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 const count = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : null);
 const FINISH_REASONS = new Set(['stop', 'length', 'tool_calls', 'function_call', 'content_filter']);
-const OUTCOMES = new Set(['length', 'http_error', 'transport_error', 'stream_error', 'timeout', 'quota', 'upstream_error', 'client_closed', 'not_signed_in', 'account_changed']);
+const OUTCOMES = new Set(['length', 'http_error', 'transport_error', 'stream_error', 'timeout', 'quota', 'upstream_error', 'client_closed', 'not_signed_in', 'account_changed', 'crossed']);
 
 /** Select metadata only. Never retain bodies, headers, identifiers or error text. */
 export const createRequestMetadata = ({ body, now, logger }) => {

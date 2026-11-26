@@ -40,6 +40,18 @@ Diagnostics select fields explicitly. They omit chat content, tool data, model a
 
 The budget is what the engine submitted, not proof of how it calculated that budget or of the gateway's private cap. Output equal to that budget is consistent with exhausting it, not conclusive attribution. The shim still stops at a length finish: usage in a later frame can be unavailable, even when the gateway supplied it. Null usage is insufficient evidence to assign the limit to either side. Diagnostics do not change limits, retries or stream delivery.
 
+## Answers that cross between sessions
+
+On 26 Nov 2026 two goal sessions ran at once on `mittr-1-0-terra`. Thirty-one times in one afternoon, and in both directions, an answer that one session had just received came back word for word as the opening of the other session's next answer, a few seconds later; the receiving session then worked on the other session's task and committed in the wrong repository. Each request leaves the shim on its own and the engine kept the sessions apart, so the text crossed beyond this machine. `answer-crossing.js` keeps it out of the wrong chat.
+
+The shim holds back the opening of every answer that carries a session id (`x-opencode-session-id`) until it differs from the recent answers of every other session: those that finished in the last ten minutes (up to 100, each kept to its first 2,000 characters) and those still streaming. An opening that matches another session's answer for 80 characters is crossed. The shim drops it, asks Mittr once more with the same request, and relays that answer instead. When the second answer crosses too, the stream ends with an `answer_crossed_sessions` error, the engine shows the turn as failed, and nothing of the other session's text reaches the chat. A complete (non-streamed) answer is checked the same way; a second crossing answers 502 with the same error. Each crossing is logged with the receiving session id and no answer text.
+
+Only openings are compared, so the held part is a few characters for an ordinary answer and nothing for a tool call. A session repeating its own answer, an answer shorter than 80 characters and a request without a session id are never held. Known limit: a fork asked the same question right after its parent could produce the same opening and be asked once more.
+
+### Why the shim withholds the answer and not the platform
+
+The fix that stops the crossing belongs where the answers are made, and the platform's Responses path sends upstream no per-session key that could keep two sessions of one person apart. Until that is found and fixed there, the shim is the last place on this machine that sees every answer before it is stored in a session, so it is where a crossed answer can still be stopped.
+
 ## Provider lock placement
 
 The lock (`policies.js`) is written in two places. The managed config file (`OPENCODE_CONFIG`) carries it always. OpenCode 2.3 decides a `provider.use` rule by the first config file that names the provider, and it loads the global engine config folder before `OPENCODE_CONFIG` (order: system folder and macOS managed preferences, the global folder's `opencode.json` then `opencode.jsonc`, `OPENCODE_CONFIG`, project files, `OPENCODE_CONFIG_CONTENT`). An allow in the global `opencode.json` therefore outranked the managed lock; `scripts/mittr/probe-engine-v2.mjs --only P7` shows it on the real engine. So whenever the managed config is built with the switch off, the server also puts the lock (`deny *`, then `allow mittr`) as the last rules of the global `opencode.json`, where the later rule wins inside the file.
