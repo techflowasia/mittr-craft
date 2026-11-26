@@ -13,10 +13,6 @@ interface WaitOptions<Result> {
 
 const pause = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
 
-const isSliceEnded = (error: unknown) => error instanceof TunnelCliError && SLICE_ENDED.test(error.message);
-
-const isLostConnection = (error: unknown) => error instanceof TypeError && error.message === 'fetch failed';
-
 export const waitWithRetries = async <Result>({ timeoutSeconds, attempt, now = Date.now, sleep = pause }: WaitOptions<Result>) => {
   const deadline = now() + timeoutSeconds * 1000;
   let failures = 0;
@@ -25,8 +21,9 @@ export const waitWithRetries = async <Result>({ timeoutSeconds, attempt, now = D
     try {
       return await attempt(Math.max(1, Math.min(remainingSeconds, WAIT_SLICE_SECONDS)));
     } catch (error) {
-      const sliceEnded = isSliceEnded(error);
-      if (!sliceEnded && !isLostConnection(error)) throw error;
+      const sliceEnded = error instanceof TunnelCliError && SLICE_ENDED.test(error.message);
+      const lostConnection = error instanceof TypeError && error.message === 'fetch failed';
+      if (!sliceEnded && !lostConnection) throw error;
       const left = deadline - now();
       if (left <= 0) {
         if (sliceEnded) throw new TunnelCliError(`Session did not become idle within ${timeoutSeconds} seconds`, EXIT_CODE.GENERAL_ERROR);
