@@ -883,6 +883,12 @@
       "why": "A downstream build that wants a next-prompt suggestion after every reply, not only while requested work is unfinished, had no way to change the suggestion instructions short of editing the prompt. A server plugin may now register a suggestion style through registerSuggestionStyle on the plugin context; its suggestionRules() take the place of the suggestion instructions alone, while the recap, the JSON shape, the language rule, the suggestion switch and the runtime filters stay upstream's, and rules that throw or are not a non-empty list of text leave the built-in instructions. With no style registered the prompt is byte-identical."
     }
   ],
+  "packages/web/server/lib/session-goal/DOWNSTREAM.md": [
+    {
+      "hook": "goal-shell-wait",
+      "why": "Upstream's goal module document stays as shipped, so where this build's goal runtime behaves differently is written in a document of its own beside it."
+    }
+  ],
   "packages/web/server/lib/session-goal/continuation-review.ts": [
     {
       "hook": "session-goal-review",
@@ -905,6 +911,10 @@
     {
       "hook": "session-goal-review",
       "why": "A build that saves work before each continuation needs to clean up when a goal completes or is cleared, so the runtime now tells server plugins (goalEnded) about those two endings. A review that timed out is no longer run alongside the next one for the same session, and a block from a review only settles a goal that is still the same, still active and not resumed during the review."
+    },
+    {
+      "hook": "goal-shell-wait",
+      "why": "A goal turn that said it would continue when its build returned was audited and nudged over that build, because only commands started in the current round held the audit. The runtime now waits for every running command of the session, from any round, within the existing 30-minute cap."
     }
   ],
   "packages/web/server/lib/session-response-recovery/DOCUMENTATION.md": [

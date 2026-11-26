@@ -1,5 +1,5 @@
 diff --git a/packages/web/server/lib/session-goal/runtime.ts b/packages/web/server/lib/session-goal/runtime.ts
-index b0506fe26..ae8878fd3 100644
+index b0506fe26..042182211 100644
 --- a/packages/web/server/lib/session-goal/runtime.ts
 +++ b/packages/web/server/lib/session-goal/runtime.ts
 @@ -4,6 +4,7 @@ import path from 'path';
@@ -46,7 +46,22 @@ index b0506fe26..ae8878fd3 100644
      GOAL_MISSION_INSTRUCTIONS,
      '- Keep the full objective intact, whatever its size.',
      '- Inspect the current worktree and external state first; they outrank earlier conversation.',
-@@ -430,6 +437,10 @@ export const createSessionGoalRuntime = ({
+@@ -338,14 +345,6 @@ const toLoopMessage = (raw: JsonValue): LoopMessage | null => {
+   }
+ };
+ 
+-const lastUserMessageCreatedAt = (messages: LoopMessage[], fallback: number) => {
+-  for (let i = messages.length - 1; i >= 0; i -= 1) {
+-    const info = messages[i]?.info;
+-    if (info?.role === 'user' && !info.synthetic && isFiniteNumber(info.time?.created)) return info.time.created;
+-  }
+-  return fallback;
+-};
+-
+ const messagePartsToText = (message: LoopMessage | null) => {
+   const parts = message?.parts ?? [];
+   return parts
+@@ -430,6 +429,10 @@ export const createSessionGoalRuntime = ({
    getMaxAutoTurns = () => readGoalSettings().maxAutoTurns,
    persistSessionGoal = null,
    readSessionMetadata = null,
@@ -57,7 +72,7 @@ index b0506fe26..ae8878fd3 100644
  }: GoalRuntimeOptions): SessionGoalRuntime => {
    const timers = new Map<string, TimerEntry>();
    const inflight = new Set<string>();
-@@ -455,7 +466,7 @@ export const createSessionGoalRuntime = ({
+@@ -455,7 +458,7 @@ export const createSessionGoalRuntime = ({
      const headers = { ...acceptHeaders, ...getOpenCodeAuthHeaders() };
      const requestBody: Pick<RequestInit, 'body'> = {};
      if (body) requestBody.body = JSON.stringify(body);
@@ -66,7 +81,7 @@ index b0506fe26..ae8878fd3 100644
        method,
        headers,
        ...requestBody,
-@@ -611,16 +622,19 @@ export const createSessionGoalRuntime = ({
+@@ -611,16 +614,19 @@ export const createSessionGoalRuntime = ({
      return { verdict, evaluationProviderID: checked.evaluationProviderID, evaluationModelID: checked.evaluationModelID };
    };
  
@@ -89,7 +104,18 @@ index b0506fe26..ae8878fd3 100644
      const maxAutoTurns = getMaxAutoTurns();
  
      const attempt = readAttempts.get(sessionId) ?? { failures: 0, activityFailures: 0 };
-@@ -889,6 +903,14 @@ export const createSessionGoalRuntime = ({
+@@ -798,9 +804,7 @@ export const createSessionGoalRuntime = ({
+         armTimer(sessionId, directory, recheckMs);
+         return;
+       }
+-      const roundStartedAt = lastUserMessageCreatedAt(messages, goal.createdAt);
+-      const waitingOn = shells.filter((shell) => shell.startedAt >= roundStartedAt);
+-      const stillWaiting = waitingOn.some((shell) => Date.now() - shell.startedAt < BACKGROUND_SHELL_WAIT_MS);
++      const stillWaiting = shells.some((shell) => Date.now() - shell.startedAt < BACKGROUND_SHELL_WAIT_MS);
+       if (stillWaiting) {
+         armTimer(sessionId, directory, recheckMs);
+         return;
+@@ -889,6 +893,14 @@ export const createSessionGoalRuntime = ({
        }
      }
  
@@ -104,7 +130,7 @@ index b0506fe26..ae8878fd3 100644
      const written = await writeGoal(sessionId, directory, goal.id, (current) => {
        const patch: Partial<SessionGoal> = {
          tokensUsed,
-@@ -918,7 +940,7 @@ export const createSessionGoalRuntime = ({
+@@ -918,7 +930,7 @@ export const createSessionGoalRuntime = ({
      }
  
      console.log(`[session-goal] continuing ${sessionId} (turn ${written.turnsUsed}/${maxAutoTurns}, tokens ${written.tokensUsed}${written.tokenBudget ? `/${written.tokenBudget}` : ''})`);
@@ -113,7 +139,7 @@ index b0506fe26..ae8878fd3 100644
    };
  
    const finishInflight = (sessionId: string) => {
-@@ -938,7 +960,7 @@ export const createSessionGoalRuntime = ({
+@@ -938,7 +950,7 @@ export const createSessionGoalRuntime = ({
        }
        timers.delete(sessionId);
        inflight.add(sessionId);
@@ -122,7 +148,7 @@ index b0506fe26..ae8878fd3 100644
          .catch((cause: unknown) => {
            console.warn('[session-goal] tick failed:', errorDetail(cause));
          })
-@@ -968,6 +990,7 @@ export const createSessionGoalRuntime = ({
+@@ -968,6 +980,7 @@ export const createSessionGoalRuntime = ({
      if (!goal || goal.status !== 'active') {
        readAttempts.delete(sessionId);
        clearTimer(sessionId);

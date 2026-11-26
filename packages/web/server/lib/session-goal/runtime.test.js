@@ -769,12 +769,30 @@ describe('session goal and background commands', () => {
     await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
   });
 
-  it('does not wait for a command from an earlier round, such as a dev server', async () => {
+  it('waits for its own command started in an earlier round, such as a build the last turn said it would wait for', async () => {
+    quiet();
+    const shells = [shell(2, 'scripts/build-web.sh')];
+    const server = v2OpenCode({ messages: [userRecord, assistantRecord({ content: [{ type: 'text', text: 'I will continue when the build returns.' }] })], shells });
+    vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    const seam = wired({ openchamber: { goal: activeGoal() } });
+    const generate = vi.fn(async () => ({ text: smallModelSays({ remaining: true }) }));
+    const { runtime } = makeRuntime({ ...seam, getSmallModelService: async () => ({ generateSmallModelText: generate }), recheckMs: 5 });
+
+    await runtime.notifyGoalChanged(SESSION_ID, '/repo', { openchamber: { goal: activeGoal() } });
+    await vi.waitFor(() => expect(server.calls.filter((call) => call.path === '/api/shell').length).toBeGreaterThan(1));
+    expect(generate).not.toHaveBeenCalled();
+    expect(server.calls.some((call) => call.method === 'POST')).toBe(false);
+
+    shells.length = 0;
+    await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
+  });
+
+  it('does not wait for another session\'s command', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(1_000);
     try {
       quiet();
-      v2OpenCode({ messages: [userRecord, assistantRecord()], shells: [shell(2, 'bun run dev'), { ...shell(8), metadata: { sessionID: 'ses_other' } }] });
+      v2OpenCode({ messages: [userRecord, assistantRecord()], shells: [{ ...shell(8), metadata: { sessionID: 'ses_other' } }] });
       const seam = wired({ openchamber: { goal: activeGoal() } });
       const generate = vi.fn(async () => ({ text: smallModelSays({ all_done: true }) }));
       const { runtime } = makeRuntime({ ...seam, getSmallModelService: async () => ({ generateSmallModelText: generate }) });
@@ -901,22 +919,17 @@ describe('session goal and the job list of OpenCode 2.2.6+', () => {
     expect(generate).not.toHaveBeenCalled();
   });
 
-  it('does not wait for a command from an earlier round', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(1_000);
-    try {
-      quiet();
-      v2OpenCode({ messages: [userRecord, assistantRecord()], jobs: [job('shell', 2)] });
-      const seam = wired({ openchamber: { goal: activeGoal() } });
-      const generate = vi.fn(async () => ({ text: smallModelSays({ all_done: true }) }));
-      const { runtime } = makeRuntime({ ...seam, getSmallModelService: async () => ({ generateSmallModelText: generate }) });
+  it('waits for its own command from an earlier round until it has run for 30 minutes', async () => {
+    quiet();
+    v2OpenCode({ messages: [userRecord, assistantRecord()], jobs: [job('shell', 2)] });
+    vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    const seam = wired({ openchamber: { goal: activeGoal() } });
+    const generate = vi.fn(async () => ({ text: smallModelSays({ all_done: true }) }));
+    const { runtime } = makeRuntime({ ...seam, getSmallModelService: async () => ({ generateSmallModelText: generate }), recheckMs: 1_000 });
 
-      await runtime.notifyGoalChanged(SESSION_ID, '/repo', { openchamber: { goal: activeGoal() } });
-      await vi.advanceTimersByTimeAsync(1);
-      expect(generate).toHaveBeenCalledTimes(1);
-    } finally {
-      vi.useRealTimers();
-    }
+    await runTick(runtime);
+    expect(generate).not.toHaveBeenCalled();
+    expect(seam.persistSessionGoal).not.toHaveBeenCalled();
   });
 });
 

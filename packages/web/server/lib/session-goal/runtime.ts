@@ -345,14 +345,6 @@ const toLoopMessage = (raw: JsonValue): LoopMessage | null => {
   }
 };
 
-const lastUserMessageCreatedAt = (messages: LoopMessage[], fallback: number) => {
-  for (let i = messages.length - 1; i >= 0; i -= 1) {
-    const info = messages[i]?.info;
-    if (info?.role === 'user' && !info.synthetic && isFiniteNumber(info.time?.created)) return info.time.created;
-  }
-  return fallback;
-};
-
 const messagePartsToText = (message: LoopMessage | null) => {
   const parts = message?.parts ?? [];
   return parts
@@ -812,9 +804,7 @@ export const createSessionGoalRuntime = ({
         armTimer(sessionId, directory, recheckMs);
         return;
       }
-      const roundStartedAt = lastUserMessageCreatedAt(messages, goal.createdAt);
-      const waitingOn = shells.filter((shell) => shell.startedAt >= roundStartedAt);
-      const stillWaiting = waitingOn.some((shell) => Date.now() - shell.startedAt < BACKGROUND_SHELL_WAIT_MS);
+      const stillWaiting = shells.some((shell) => Date.now() - shell.startedAt < BACKGROUND_SHELL_WAIT_MS);
       if (stillWaiting) {
         armTimer(sessionId, directory, recheckMs);
         return;
