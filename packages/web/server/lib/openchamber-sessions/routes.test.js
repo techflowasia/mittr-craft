@@ -1741,6 +1741,33 @@ describe('openchamber session routes', () => {
       .toBeLessThan(sessionPromptMock.mock.invocationCallOrder[0]);
   });
 
+  it('keeps the open goal\'s objective when a goal prompt steers it, and appends the steer', async () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'goal-steer-'));
+    const previous = process.env.OPENCHAMBER_DATA_DIR;
+    process.env.OPENCHAMBER_DATA_DIR = dataDir;
+    try {
+      fs.mkdirSync(path.join(dataDir, 'goals'));
+      fs.writeFileSync(path.join(dataDir, 'goals', 'ses_source.md'), 'Lane M: do M1, then M2, then M3.');
+      const createSessionGoal = vi.fn(async () => undefined);
+      const { app, sessionMetadataStore } = createApp({ createSessionGoal });
+      sessionMetadataStore.entries.set('ses_source', { openchamber: { goal: { id: 'goal_1', objective: '', objectiveFile: true, status: 'active' } } });
+
+      await request(app)
+        .post('/api/openchamber/sessions/ses_source/send')
+        .send({ directory: '/repo/app', prompt: 'Stop M3 and fix the M1 test first.', model: 'openai/gpt-5.5', agent: 'build', goal: true })
+        .expect(200);
+
+      const { objective } = createSessionGoal.mock.calls[0][0];
+      expect(objective.startsWith('Lane M: do M1, then M2, then M3.')).toBe(true);
+      expect(objective).toMatch(/Steer 1 \(\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\): Stop M3 and fix the M1 test first\./);
+      expect(sessionPromptMock).toHaveBeenCalledWith({ sessionID: 'ses_source', text: 'Stop M3 and fix the M1 test first.' });
+    } finally {
+      if (previous === undefined) delete process.env.OPENCHAMBER_DATA_DIR;
+      else process.env.OPENCHAMBER_DATA_DIR = previous;
+      fs.rmSync(dataDir, { recursive: true, force: true });
+    }
+  });
+
   it('dispatches a slash command and keeps the typed prompt as the goal objective', async () => {
     // v2 no longer publishes a command's template (`CommandInfo` is just name
     // and description), so the objective is what the user typed.

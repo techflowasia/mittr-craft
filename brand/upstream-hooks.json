@@ -689,6 +689,10 @@
     {
       "hook": "session-response-recovery",
       "why": "Archiving a session or continuing from it is new intent from the person, so it cancels that session's pending recovery first and refuses while the recovery's admission is uncertain."
+    },
+    {
+      "hook": "goal-steer",
+      "why": "A goal prompt sent to a session whose goal was still open replaced that goal's objective, so the original task and its order were gone from every later continuation. Send now keeps the open goal's objective and appends the prompt as a numbered steer before it installs the goal."
     }
   ],
   "packages/web/server/lib/opencode/DOCUMENTATION.md": [
@@ -887,6 +891,10 @@
     {
       "hook": "goal-shell-wait",
       "why": "Upstream's goal module document stays as shipped, so where this build's goal runtime behaves differently is written in a document of its own beside it."
+    },
+    {
+      "hook": "goal-steer",
+      "why": "Records that a goal prompt sent to an open goal is appended as a steer instead of replacing the objective."
     }
   ],
   "packages/web/server/lib/session-goal/continuation-review.ts": [
@@ -915,6 +923,12 @@
     {
       "hook": "goal-shell-wait",
       "why": "A goal turn that said it would continue when its build returned was audited and nudged over that build, because only commands started in the current round held the audit. The runtime now waits for every running command of the session, from any round, within the existing 30-minute cap."
+    }
+  ],
+  "packages/web/server/lib/session-goal/steer.ts": [
+    {
+      "hook": "goal-steer",
+      "why": "Keeps an open goal's objective and appends a steer to it within the objective limit, and decides which goals a goal prompt steers instead of replacing."
     }
   ],
   "packages/web/server/lib/session-response-recovery/DOCUMENTATION.md": [

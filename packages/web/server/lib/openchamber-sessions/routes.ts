@@ -25,6 +25,7 @@ import { buildGoalIntroText, createSessionGoal } from '../session-goal/create.js
 import { OpenChamberControlError, asControlError, controlErrorFields } from '../openchamber-control/error.js';
 import type { ControlErrorDetails } from '../openchamber-control/error.js';
 import { readObjective, writeObjective } from '../session-goal/objectives.js';
+import { objectiveToSteer, withSteer } from '../session-goal/steer.js';
 import { worktreeSetupOf } from '../projects/worktree-setup.js';
 import { createArchiveStore } from './archive-store.js';
 import type { ResponseRecoveryOwner } from '../session-response-recovery/owner.js';
@@ -187,6 +188,7 @@ interface DispatchInput extends SessionSelectionInput {
   authHeaders: ReturnType<SessionServiceDependencies['getOpenCodeAuthHeaders']>;
   prompt: string;
   goalInput: Extract<GoalInput, { ok: true }>;
+  steerOpenGoal?: boolean;
   clearResponseStyle?: boolean;
   promptedBySessionId?: string | null;
 }
@@ -992,6 +994,7 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
     requestedAgent,
     requestedVariant,
     reuseSessionSelection = false,
+    steerOpenGoal = false,
     clearResponseStyle = true,
     promptedBySessionId = null,
   }: DispatchInput): Promise<DispatchResult> => {
@@ -1029,12 +1032,15 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
       }
     }
     if (goalInput.enabled) {
+      const steered = steerOpenGoal
+        ? await objectiveToSteer(await sessionMetadataStore.get(sessionID, { directory }), readObjective, sessionID)
+        : null;
       await (createSessionGoalOverride || createSessionGoal)({
         baseUrl,
         authHeaders,
         sessionID,
         directory,
-        objective: expandedPrompt,
+        objective: steered ? withSteer(steered, expandedPrompt, new Date()) : expandedPrompt,
         tokenBudget: goalInput.tokenBudget,
         providerID: model.providerID,
         modelID: model.modelID,
@@ -1490,6 +1496,7 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
         requestedAgent: asNonEmptyString(payload.agent),
         requestedVariant: asNonEmptyString(payload.variant),
         reuseSessionSelection: true,
+        steerOpenGoal: action === 'send',
         clearResponseStyle: action === 'fork',
         promptedBySessionId: asNonEmptyString(payload.promptedBySessionId),
       });
