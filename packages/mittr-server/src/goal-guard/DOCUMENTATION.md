@@ -36,6 +36,12 @@ The first turn with any sign puts a plain warning in the continuation: what the 
 
 Known limits, from review and not measured: a failing check polled three or more times with the same answer (a health check that keeps answering 503) shows the `repeat` sign. Without OpenCode snapshots (a folder that is not a git work tree, or snapshots switched off), edits made through shell commands such as `sed -i` do not count as a change between repeats.
 
+## A turn that took in another session's text
+
+The Mittr shim records when an answer that reached this session carried text another session had received first (see *Answers that cross between sessions* in `packages/mittr-server/README.md`). The guard takes those records for the session at the end of each turn. When there is one, the turn is not judged: no stop sentence, loop sign or "needs from the user" verdict can block it. The continuation instead carries a correction that quotes the crossed text (up to two quotes of 300 characters) and tells the agent to ignore it and any question, choice or plan that came from it. The answer carries `crossed: true`, and the goal runtime then skips a blocked verdict from its progress check for that turn. Each record is used once, so a goal that asks the same question again after the correction is blocked as usual.
+
+On 26 Nov 2026 a session ended its turn on "should I make A7 in the current checkout, or create an isolated worktree?", a question from another session's answer that had crossed into it six minutes earlier, and its goal settled as blocked on that question.
+
 ## A report that says the agent stopped
 
 The guard reads the turn's final report, the text of its last record that has any. When a sentence there says the agent stopped (`I had to stop at…`, `I cannot continue…`, `made no progress`, `I'm blocked on…`, a line that starts with `Blocked`), the guard asks the runtime to settle the goal as `blocked` with `agent stopped: <that sentence>`, cut to 200 characters, before any loop sign is weighed (`stop-report.js`). The settlement notification and the goal dialog then show why it stopped, where before the goal reopened with the same objective. A sentence that also says nothing blocks it (`Blocked: nothing`, `not blocked`, `no blockers`) does not count, nor does stopping a thing (`I had to stop the dev server`). A resumed goal is never blocked by the report that stopped it: Resume is the person's answer to it.

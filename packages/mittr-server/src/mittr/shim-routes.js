@@ -39,6 +39,7 @@ const STREAM_DONE = 'data: [DONE]\n\n';
 const CUT_OFF = { error: { type: 'invalid_request_error', code: 'stream_cut_off', message: 'The answer was cut off. Send your message again.' } };
 const CUT_OFF_END = `\ndata: ${JSON.stringify(CUT_OFF)}\n\n${STREAM_DONE}`;
 const CROSSED = { error: { type: 'invalid_request_error', code: 'answer_crossed_sessions', message: 'Mittr answered with text from another chat, so the answer was withheld. Send your message again.' } };
+const CROSSED_ASKS = 3;
 const CROSSED_END = `\ndata: ${JSON.stringify(CROSSED)}\n\n${STREAM_DONE}`;
 const LENGTH_LIMIT = { error: { type: 'invalid_request_error', code: 'response_length_limit', message: 'The model reached its response limit before finishing. Ask it to continue from where it stopped.' } };
 
@@ -308,8 +309,8 @@ export function registerMittrShim(app, {
       const check = answerCrossing.open(sessionId);
       if (!check) return false;
       const crossed = check.observeAnswer(answer) === 'crossed';
-      check.close({ keep: !crossed });
-      if (crossed) logger.warn(`[mittr] the answer for session ${sessionId} opened with another session's answer; ${attempt === 0 ? 'asking Mittr again' : 'withheld'}`);
+      check.close();
+      if (crossed) logger.warn(`[mittr] the answer for session ${sessionId} opened with another session's answer; ${attempt + 1 < CROSSED_ASKS ? 'asking Mittr again' : 'withheld'}`);
       return crossed;
     };
 
@@ -345,7 +346,7 @@ export function registerMittrShim(app, {
         }
         answer = parsedOrNull(Buffer.from(bytes).toString('utf8'));
         if (!upstream.ok || !crossesSessions(answer, attempt)) break;
-        if (attempt > 0) {
+        if (attempt + 1 >= CROSSED_ASKS) {
           metadata.fail('crossed');
           return res.status(502).set(NO_RETRY).json(CROSSED);
         }
@@ -443,10 +444,13 @@ export function registerMittrShim(app, {
           const refusal = endAtQuotaRefusal(bytes);
           const lengthLimit = refusal === null ? endAtLengthLimit(bytes) : null;
           if (await pass(refusal ?? lengthLimit ?? bytes) === 'crossed') {
-            check.close({ keep: false });
+            check.close();
             return 'crossed';
           }
-          if (engineGone) return 'ended';
+          if (engineGone) {
+            check?.close();
+            return 'ended';
+          }
           lengthLimited = lengthLimit !== null;
           if (lengthLimited) {
             metadata.fail('length');
@@ -462,7 +466,7 @@ export function registerMittrShim(app, {
         if (lengthLimited) {
           limit.abort();
           await flushHeld();
-          check?.close({ keep: false });
+          check?.close();
           res.end();
           return 'ended';
         }
@@ -474,24 +478,27 @@ export function registerMittrShim(app, {
           const refusal = endAtQuotaRefusal(rest);
           const lengthLimit = refusal === null ? endAtLengthLimit(rest) : null;
           if (await pass(refusal ?? lengthLimit ?? rest) === 'crossed') {
-            check.close({ keep: false });
+            check.close();
             return 'crossed';
           }
           await flushHeld();
-          if (engineGone) return 'ended';
+          if (engineGone) {
+            check?.close();
+            return 'ended';
+          }
           if (refusal !== null) metadata.fail('quota');
           if (lengthLimit !== null) {
             metadata.fail('length');
-            check?.close({ keep: false });
+            check?.close();
             res.end();
             return 'ended';
           }
         }
         await flushHeld();
-        check?.close({ keep: !refused });
+        check?.close();
         return 'done';
       } catch (error) {
-        check?.close({ keep: false });
+        check?.close();
         if (engineGone) return 'ended';
         metadata.fail(limit.timedOut() ? 'timeout' : 'stream_error');
         logger.error(`[mittr] shim cut the answer: ${limit.timedOut() ? 'Mittr went silent' : `the stream from Mittr broke (${error?.message ?? error})`}`);
@@ -503,8 +510,13 @@ export function registerMittrShim(app, {
     };
 
     let outcome = await relay(upstream.body);
-    if (outcome === 'crossed') {
+    for (let asked = 1; outcome === 'crossed'; asked += 1) {
       limit.abort();
+      if (asked >= CROSSED_ASKS) {
+        metadata.fail('crossed');
+        logger.warn(`[mittr] the answer for session ${sessionId} opened with another session's answer again; withheld`);
+        return res.end(CROSSED_END);
+      }
       logger.warn(`[mittr] the answer for session ${sessionId} opened with another session's answer; asking Mittr again`);
       let again;
       try {
@@ -522,11 +534,6 @@ export function registerMittrShim(app, {
         return res.end(CUT_OFF_END);
       }
       outcome = await relay(again.body);
-      if (outcome === 'crossed') {
-        metadata.fail('crossed');
-        logger.warn(`[mittr] the answer for session ${sessionId} opened with another session's answer again; withheld`);
-        return res.end(CROSSED_END);
-      }
     }
     if (outcome !== 'done') return undefined;
     tellAnswer({ chunk: NO_BYTES, done: true });

@@ -1067,9 +1067,10 @@ test('an answer that opens with another session\'s answer is withheld and asked 
   assert.ok(logger.lines.warn.some((line) => line.includes('ses_b') && line.includes('another session')));
 });
 
-test('an answer that crosses again is ended with an error and none of the other session\'s text', async (t) => {
+test('an answer that crosses on every try is ended with an error and none of the other session\'s text', async (t) => {
   const answers = [
     [frame({ content: LEAKED }), DONE],
+    [frame({ content: LEAKED }), TOOL_FRAME, DONE],
     [frame({ content: LEAKED }), TOOL_FRAME, DONE],
     [frame({ content: LEAKED }), TOOL_FRAME, DONE],
   ];
@@ -1082,7 +1083,53 @@ test('an answer that crosses again is ended with an error and none of the other 
   assert.doesNotMatch(text, /Lane M only/);
   assert.match(text, /answer_crossed_sessions/);
   assert.match(text, /\[DONE\]/);
-  assert.equal(upstream.requests.length, 3);
+  assert.equal(upstream.requests.length, 4);
+});
+
+test('an answer that crosses twice gets one more try before anything is withheld', async (t) => {
+  const answers = [
+    [frame({ content: LEAKED }), DONE],
+    [frame({ content: LEAKED }), TOOL_FRAME, DONE],
+    [frame({ content: LEAKED }), TOOL_FRAME, DONE],
+    [frame({ content: 'Editing the spec now.' }), TOOL_FRAME, DONE],
+  ];
+  const upstream = await platform(t, async (req, res) => answerStream(answers.shift())(req, res));
+  const { request } = await shim(t, { upstreamV1: upstream.v1, logger: recordingLogger() });
+
+  await readAll(await request('/chat/completions', { headers: { 'x-opencode-session-id': 'ses_a' } }));
+  const text = await readAll(await request('/chat/completions', { headers: { 'x-opencode-session-id': 'ses_b' } }));
+
+  assert.doesNotMatch(text, /Lane M only|answer_crossed_sessions/);
+  assert.match(text, /Editing the spec now\./);
+  assert.equal(upstream.requests.length, 4);
+});
+
+test('an answer the engine hangs up on after its tool calls still counts against the next session', async (t) => {
+  const sourceSent = deferred();
+  const answers = [
+    (_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write(frame({ content: LEAKED }) + TOOL_FRAME);
+      sourceSent.resolve();
+    },
+    answerStream([frame({ content: LEAKED }), TOOL_FRAME, DONE]),
+    answerStream([frame({ content: 'Editing the spec now.' }), TOOL_FRAME, DONE]),
+  ];
+  const upstream = await platform(t, async (req, res) => answers.shift()(req, res));
+  const { request } = await shim(t, { upstreamV1: upstream.v1, logger: recordingLogger() });
+
+  const controller = new AbortController();
+  const source = await request('/chat/completions', { headers: { 'x-opencode-session-id': 'ses_a' }, signal: controller.signal });
+  const reader = source.body.getReader();
+  let seen = '';
+  while (!seen.includes('call_1')) seen += Buffer.from((await reader.read()).value ?? []).toString('utf8');
+  await sourceSent.promise;
+  controller.abort();
+  await pause(100);
+
+  const text = await readAll(await request('/chat/completions', { headers: { 'x-opencode-session-id': 'ses_b' } }));
+  assert.doesNotMatch(text, /Lane M only/);
+  assert.match(text, /Editing the spec now\./);
 });
 
 test('a complete answer that repeats another session\'s answer is asked for once more', async (t) => {

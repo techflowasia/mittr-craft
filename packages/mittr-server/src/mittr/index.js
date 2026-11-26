@@ -32,6 +32,7 @@ import { mittrQuotaProvider } from './quota-provider.js';
 import { registerMittrQuotaRoutes } from './quota-routes.js';
 import { createMittrQuotaService } from './quota-service.js';
 import { chooseSecretStore } from './secret-store.js';
+import { createAnswerCrossing } from './answer-crossing.js';
 import { registerMittrShim } from './shim-routes.js';
 import { deepLinkScheme } from './sign-in.js';
 import { reconcileSkills, skillIdOf } from './skill-reconciler.js';
@@ -362,7 +363,9 @@ export function setupMittr(context, {
 
   // A new key every run: one that leaked from an earlier run opens nothing.
   const localToken = mintShimKey();
+  const answerCrossing = createAnswerCrossing();
   shim = registerMittrShim(app, {
+    answerCrossing,
     upstreamV1: broker.upstreamV1,
     localToken,
     ensureFreshSession,
@@ -749,6 +752,7 @@ export function setupMittr(context, {
     managedConfig,
     neverAutoAnswer: tools.neverAutoAnswer,
     goalStallMinutes: async () => (await mittrSettings.read()).goal.stallMinutes,
+    takeCrossings: answerCrossing.takeCrossings,
     applyModels,
     dispose: async () => {
       disposed = true;

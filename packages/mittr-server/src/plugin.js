@@ -166,7 +166,7 @@ export const setupMittrServer = async ({ dataDir, logger, env, homeDir, context 
     companySignIn: companySignIn.enabled,
     resourcesDir,
   });
-  const goalGuard = createGoalGuard({ opencode: context.opencode, logger, ...goalGuardHooks({ control: context.control, stallMinutes: mittr.goalStallMinutes }) });
+  const goalGuard = createGoalGuard({ opencode: context.opencode, logger, takeCrossings: mittr.takeCrossings, ...goalGuardHooks({ control: context.control, stallMinutes: mittr.goalStallMinutes }) });
   return {
     engineEnv: async () => ({ ...(await baseEngineEnv(mittr.engineHome())), ...(await mittr.engineEnv()), ...withheldNow() }),
     managedConfig: mittr.managedConfig,

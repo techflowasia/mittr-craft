@@ -31,14 +31,14 @@ const ciWaitTurn = (key) => ({
   records: Array.from({ length: 8 }, () => step(shell('gh run view 123 --json status', '{"status":"in_progress"}', 0), { start: 't0', end: 't0' })),
 });
 
-const guardWith = (turns, { probe = async () => null, logger = silent, sweep = async () => {}, remove = async () => {} } = {}) => {
+const guardWith = (turns, { probe = async () => null, logger = silent, sweep = async () => {}, remove = async () => {}, takeCrossings = () => [] } = {}) => {
   let index = 0;
   let sentNote = '';
   const readTurn = async () => {
     const { delivered = true, ...turn } = turns[Math.min(index++, turns.length - 1)];
     return { opener: delivered ? `The session goal is still open.\n\n${sentNote}\n\nWork autonomously.` : PERSON, ...turn };
   };
-  const guard = createGoalGuard({ readTurn, probe, sweep, remove, logger });
+  const guard = createGoalGuard({ readTurn, probe, sweep, remove, logger, takeCrossings });
   return {
     ended: guard.ended,
     review: async (asked) => {
@@ -283,6 +283,44 @@ test('a resumed goal is not blocked again by the report that stopped it', async 
 
   const answer = await guard.review(input({ resumed: true }));
   assert.equal(answer.block, undefined);
+});
+
+const CROSSED_QUESTION = 'should I make A7 in the current checkout, or create an isolated worktree?';
+const crossingsOnce = (crossings, { onCall = 1 } = {}) => {
+  const asked = [];
+  return {
+    asked,
+    take: (sessionId) => {
+      asked.push(sessionId);
+      return asked.length === onCall ? crossings : [];
+    },
+  };
+};
+
+test('a turn that took in another session\'s text goes on with a correction instead of stopping on it', async () => {
+  const crossings = crossingsOnce([{ sessionId: SESSION, from: 'ses_other', text: CROSSED_QUESTION }]);
+  const guard = guardWith([stoppedTurn('msg_a'), stoppedTurn('msg_a'), stoppedTurn('msg_b')], { takeCrossings: crossings.take });
+
+  const answer = await guard.review(input());
+  assert.equal(answer.block, undefined);
+  assert.equal(answer.crossed, true);
+  assert.match(answer.note, /came from another chat/);
+  assert.ok(answer.note.includes(CROSSED_QUESTION));
+  assert.match(answer.note, /keep working on your own objective/);
+  assert.deepEqual(crossings.asked, [SESSION]);
+
+  assert.deepEqual(await guard.review(input()), answer);
+  assert.deepEqual(await guard.review(input()), { block: 'agent stopped: I had to stop at G17R: the jest config cannot load.' });
+});
+
+test('a looping turn that took in another session\'s text is corrected, not blocked', async () => {
+  const crossings = crossingsOnce([{ sessionId: SESSION, from: 'ses_other', text: CROSSED_QUESTION }], { onCall: 2 });
+  const guard = guardWith([loopingTurn('msg_a'), loopingTurn('msg_b')], { takeCrossings: crossings.take });
+
+  await guard.review(input());
+  const answer = await guard.review(input());
+  assert.equal(answer.block, undefined);
+  assert.equal(answer.crossed, true);
 });
 
 const MINUTE = 60_000;
