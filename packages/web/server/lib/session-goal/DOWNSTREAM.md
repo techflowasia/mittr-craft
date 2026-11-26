@@ -32,6 +32,10 @@ On 25 Nov a fresh goal went to step 33 of a task file (an hour of gates) while t
 
 When the progress check finds that a turn waits on the user, upstream settles the goal as blocked with the reason `waiting for user input`. This build uses the report's own "Needs from the user" line instead (`report-lines.ts`), as `needs from you: <that line>`, cut to 200 characters, and keeps upstream's reason when the line is missing or says nothing. The settlement notification and the goal dialog show the reason, so the person learns what to do without opening the chat.
 
+## A blocked verdict from text that crossed from another chat
+
+The continuation review's answer may carry `crossed: true` (`continuation-review.ts`): the turn took in text from another chat that runs at the same time. When the progress check finds such a turn waiting on the user, the runtime does not settle the goal as blocked; it asks the review before that verdict and sends the review's note as the next continuation. Upstream has no such field and settles the goal on the verdict. The Mittr goal guard sets it from the shim's crossing records; without a reviewer it is always false.
+
 ## The working folder in every goal turn
 
 The first turn's goal reminder and every continuation name the session's folder in one plain line (`working-folder.ts`): run every command there, point git at it, and treat a repository named elsewhere in the conversation as other work. A continuation takes the folder from the session record and falls back to the folder the event named.

@@ -891,7 +891,8 @@ export const createSessionGoalRuntime = ({
         return;
       }
 
-      if (audit?.verdict === 'blocked') {
+      const crossed = audit?.verdict === 'blocked' && (await reviewTurn({ sessionId, directory, goalId: goal.id, resumed: goal.statusReason === 'resumed' })).crossed;
+      if (audit?.verdict === 'blocked' && !crossed) {
         await settleGoal({
           sessionId, directory, goal, status: 'blocked', statusReason: needsFromUser(assistantText) ?? 'waiting for user input', tokensUsed, tokensBaseline, tokensCommitted, lastAccountedMessageID,
           evaluationProviderID: audit.evaluationProviderID, evaluationModelID: audit.evaluationModelID,

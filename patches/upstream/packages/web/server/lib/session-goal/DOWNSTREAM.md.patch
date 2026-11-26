@@ -1,9 +1,9 @@
 diff --git a/packages/web/server/lib/session-goal/DOWNSTREAM.md b/packages/web/server/lib/session-goal/DOWNSTREAM.md
 new file mode 100644
-index 000000000..9ab071f84
+index 000000000..686b26600
 --- /dev/null
 +++ b/packages/web/server/lib/session-goal/DOWNSTREAM.md
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,45 @@
 +# Session goal: what this build changes
 +
 +`DOCUMENTATION.md` beside this file describes the goal runtime as upstream ships it. This build keeps that document as it is and lists here where its runtime behaves differently, so a later upstream update can be checked against both.
@@ -37,6 +37,10 @@ index 000000000..9ab071f84
 +## The block reason names what the report needs from the user
 +
 +When the progress check finds that a turn waits on the user, upstream settles the goal as blocked with the reason `waiting for user input`. This build uses the report's own "Needs from the user" line instead (`report-lines.ts`), as `needs from you: <that line>`, cut to 200 characters, and keeps upstream's reason when the line is missing or says nothing. The settlement notification and the goal dialog show the reason, so the person learns what to do without opening the chat.
++
++## A blocked verdict from text that crossed from another chat
++
++The continuation review's answer may carry `crossed: true` (`continuation-review.ts`): the turn took in text from another chat that runs at the same time. When the progress check finds such a turn waiting on the user, the runtime does not settle the goal as blocked; it asks the review before that verdict and sends the review's note as the next continuation. Upstream has no such field and settles the goal on the verdict. The Mittr goal guard sets it from the shim's crossing records; without a reviewer it is always false.
 +
 +## The working folder in every goal turn
 +

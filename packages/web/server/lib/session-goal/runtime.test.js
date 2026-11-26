@@ -1011,6 +1011,24 @@ describe('session goal progress check', () => {
     expect(emitGoalNotification.mock.calls[0][0].goal.statusReason).toBe('needs from you: the staging API key in .env.local');
   });
 
+  it('goes on with the review\'s correction when the question it waits on came from another chat', async () => {
+    quiet();
+    const report = 'Done: nothing.\nNeeds from the user: Choose whether to continue A7 in the current checkout or create an isolated worktree';
+    const { calls } = v2OpenCode({ messages: [assistantRecord({ content: [{ type: 'text', text: report }] })] });
+    const seam = wired({ openchamber: { goal: activeGoal() } });
+    const jev = { ask: vi.fn(async () => jevSays({ remaining: 0.9, needs_user: 0.9 })) };
+    const correction = 'Some text in your earlier answers came from another chat that runs at the same time. Keep working on your own objective.';
+    const reviewContinuation = vi.fn(async () => ({ note: correction, crossed: true }));
+    const { runtime, emitGoalNotification } = makeRuntime({ ...seam, jev, classifierEndpoint: async () => JEV_ENDPOINT, reviewContinuation });
+
+    await runTick(runtime);
+
+    expect(seam.persistSessionGoal.mock.calls.at(-1)[2]).toMatchObject({ status: 'active', turnsUsed: 1 });
+    expect(emitGoalNotification).not.toHaveBeenCalled();
+    const prompt = calls.find((call) => call.method === 'POST' && call.path.endsWith('/prompt'));
+    expect(prompt.body.text).toContain(correction);
+  });
+
   it('settles as blocked on the first turn that waits for the user, without a continuation', async () => {
     quiet();
     const { calls } = v2OpenCode({ messages: [assistantRecord()] });

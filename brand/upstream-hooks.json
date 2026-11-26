@@ -929,6 +929,10 @@
     {
       "hook": "goal-report",
       "why": "Records the report-based block reason and the working-folder line."
+    },
+    {
+      "hook": "goal-crossed",
+      "why": "On 26 Nov a goal settled as blocked on a question that had crossed into its session from another session's answer. The continuation review's answer may now say the turn took in such text (crossed); the runtime then asks the review before it settles a blocked verdict from its progress check and sends the review's note instead. Without a reviewer the flag is always false and upstream behaviour is unchanged."
     }
   ],
   "packages/web/server/lib/session-goal/continuation-review.ts": [
@@ -939,6 +943,10 @@
     {
       "hook": "session-goal-review",
       "why": "A build that saves work before each continuation needs to clean up when a goal completes or is cleared, so the runtime now tells server plugins (goalEnded) about those two endings. A review that timed out is no longer run alongside the next one for the same session, and a block from a review only settles a goal that is still the same, still active and not resumed during the review."
+    },
+    {
+      "hook": "goal-crossed",
+      "why": "On 26 Nov a goal settled as blocked on a question that had crossed into its session from another session's answer. The continuation review's answer may now say the turn took in such text (crossed); the runtime then asks the review before it settles a blocked verdict from its progress check and sends the review's note instead. Without a reviewer the flag is always false and upstream behaviour is unchanged."
     }
   ],
   "packages/web/server/lib/session-goal/dispatch-goal.ts": [
@@ -983,6 +991,10 @@
     {
       "hook": "goal-report",
       "why": "A goal the progress check found waiting on the person was settled with the generic reason 'waiting for user input', and continuations named no folder, so an agent whose conversation mentioned another repository ran git there. The block reason is now the report's own 'Needs from the user' line, and every continuation names the session's folder in one plain line."
+    },
+    {
+      "hook": "goal-crossed",
+      "why": "On 26 Nov a goal settled as blocked on a question that had crossed into its session from another session's answer. The continuation review's answer may now say the turn took in such text (crossed); the runtime then asks the review before it settles a blocked verdict from its progress check and sends the review's note instead. Without a reviewer the flag is always false and upstream behaviour is unchanged."
     }
   ],
   "packages/web/server/lib/session-goal/steer.ts": [
