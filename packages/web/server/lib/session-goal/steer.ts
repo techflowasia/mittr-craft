@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { GOAL_OBJECTIVE_CHAR_LIMIT } from './objectives.js';
+import type { SessionMetadata } from '../openchamber-sessions/session-metadata-store.js';
 
 export const STEER_HEADING = 'Steers sent while this goal ran, oldest first. They add to the objective above and do not replace it:';
 
@@ -39,7 +40,7 @@ export const withSteer = (objective: string, steer: string, at: Date) => {
 };
 
 export const objectiveToSteer = async (
-  metadata: unknown,
+  metadata: SessionMetadata | undefined,
   readObjective: (sessionId: string) => Promise<string | null>,
   sessionId: string,
 ) => {

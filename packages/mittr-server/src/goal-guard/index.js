@@ -5,7 +5,7 @@ import { createTurnReader } from './turn-reader.js';
 
 const REASON_CHARS = 200;
 const TRACKED_SESSIONS = 200;
-export const DEFAULT_STALL_MINUTES = 30;
+const DEFAULT_STALL_MINUTES = 30;
 const WATCH_EVERY_MS = 60_000;
 const MINUTE_MS = 60_000;
 
@@ -60,13 +60,20 @@ export const createGoalGuard = ({
     }).catch((error) => logger.warn(`[mittr] could not send the stuck-goal notice for ${sessionId}:`, errorText(error)));
   };
 
+  let watching = false;
   const watch = async () => {
-    for (const [sessionId, state] of [...sessions]) {
-      if (!state.directory) continue;
-      const folder = await worktreeState(state.directory).catch(() => null);
-      if (folder !== null && state.worktree !== null && folder !== state.worktree) progressed(state);
-      if (folder !== null) state.worktree = folder;
-      if (await isWorking(sessionId, state.directory).catch(() => null) === true) await checkStall(sessionId, state);
+    if (watching) return;
+    watching = true;
+    try {
+      for (const [sessionId, state] of [...sessions]) {
+        if (!state.directory || await isWorking(sessionId, state.directory).catch(() => null) !== true) continue;
+        const folder = await worktreeState(state.directory).catch(() => null);
+        if (folder !== null && state.worktree !== null && folder !== state.worktree) progressed(state);
+        if (folder !== null) state.worktree = folder;
+        await checkStall(sessionId, state);
+      }
+    } finally {
+      watching = false;
     }
   };
 
@@ -120,7 +127,7 @@ export const createGoalGuard = ({
 
     let warning = '';
     let answer = null;
-    const stopped = !resumed && turn ? stopStatement(turn.records) : null;
+    const stopped = turn ? stopStatement(turn.records) : null;
     if (resumed) {
       state.warning = '';
       state.stalledTurns = 0;

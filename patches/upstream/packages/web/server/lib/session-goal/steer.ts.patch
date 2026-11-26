@@ -1,12 +1,13 @@
 diff --git a/packages/web/server/lib/session-goal/steer.ts b/packages/web/server/lib/session-goal/steer.ts
 new file mode 100644
-index 000000000..1d2067c11
+index 000000000..f96d70188
 --- /dev/null
 +++ b/packages/web/server/lib/session-goal/steer.ts
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,54 @@
 +import { z } from 'zod';
 +
 +import { GOAL_OBJECTIVE_CHAR_LIMIT } from './objectives.js';
++import type { SessionMetadata } from '../openchamber-sessions/session-metadata-store.js';
 +
 +export const STEER_HEADING = 'Steers sent while this goal ran, oldest first. They add to the objective above and do not replace it:';
 +
@@ -45,7 +46,7 @@ index 000000000..1d2067c11
 +};
 +
 +export const objectiveToSteer = async (
-+  metadata: unknown,
++  metadata: SessionMetadata | undefined,
 +  readObjective: (sessionId: string) => Promise<string | null>,
 +  sessionId: string,
 +) => {

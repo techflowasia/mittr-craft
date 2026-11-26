@@ -21,13 +21,10 @@ import { expandSnippets } from '../snippets/snippets.js';
 import { AUTO_MODEL_REF, isAutoModel } from '../routing/defaults.js';
 import { parseScheduledCommandPrompt } from '../scheduled-tasks/runtime.js';
 import { CHATS_SCOPE_PUBLIC_ID } from '../scheduled-tasks/chats-scope.js';
-import { buildGoalIntroText, createSessionGoal } from '../session-goal/create.js';
+import { createSessionGoal, goalReminderFor, steeredObjective } from '../session-goal/dispatch-goal.js';
 import { OpenChamberControlError, asControlError, controlErrorFields } from '../openchamber-control/error.js';
 import type { ControlErrorDetails } from '../openchamber-control/error.js';
 import { readObjective, writeObjective } from '../session-goal/objectives.js';
-import { objectiveToSteer, withSteer } from '../session-goal/steer.js';
-import { orderedPlanBlock } from '../session-goal/ordered-plan.js';
-import { workingFolderLine } from '../session-goal/working-folder.js';
 import { worktreeSetupOf } from '../projects/worktree-setup.js';
 import { createArchiveStore } from './archive-store.js';
 import type { ResponseRecoveryOwner } from '../session-response-recovery/owner.js';
@@ -183,14 +180,13 @@ interface SessionSelectionInput extends SelectionRequest {
   reuseSessionSelection?: boolean;
   warmUp?: boolean;
 }
-type GoalInput = { ok: true; enabled: boolean; tokenBudget: number | null } | { ok: false; error: string };
+type GoalInput = { ok: true; enabled: boolean; tokenBudget: number | null; steer?: boolean } | { ok: false; error: string };
 interface DispatchInput extends SessionSelectionInput {
   sessionID: string;
   baseUrl: string;
   authHeaders: ReturnType<SessionServiceDependencies['getOpenCodeAuthHeaders']>;
   prompt: string;
   goalInput: Extract<GoalInput, { ok: true }>;
-  steerOpenGoal?: boolean;
   clearResponseStyle?: boolean;
   promptedBySessionId?: string | null;
 }
@@ -996,7 +992,6 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
     requestedAgent,
     requestedVariant,
     reuseSessionSelection = false,
-    steerOpenGoal = false,
     clearResponseStyle = true,
     promptedBySessionId = null,
   }: DispatchInput): Promise<DispatchResult> => {
@@ -1034,15 +1029,12 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
       }
     }
     if (goalInput.enabled) {
-      const steered = steerOpenGoal
-        ? await objectiveToSteer(await sessionMetadataStore.get(sessionID, { directory }), readObjective, sessionID)
-        : null;
       await (createSessionGoalOverride || createSessionGoal)({
         baseUrl,
         authHeaders,
         sessionID,
         directory,
-        objective: steered ? withSteer(steered, expandedPrompt, new Date()) : expandedPrompt,
+        objective: goalInput.steer ? await steeredObjective(await sessionMetadataStore.get(sessionID, { directory }), sessionID, expandedPrompt) : expandedPrompt,
         tokenBudget: goalInput.tokenBudget,
         providerID: model.providerID,
         modelID: model.modelID,
@@ -1099,7 +1091,7 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
         if (goalInput.enabled) {
           await client.session.synthetic({
             sessionID,
-            text: [buildGoalIntroText(goalInput.tokenBudget), workingFolderLine(directory), orderedPlanBlock(expandedPrompt)].filter(Boolean).join('\n\n'),
+            text: goalReminderFor(goalInput.tokenBudget, directory, expandedPrompt),
             resume: false,
           });
         }
@@ -1493,12 +1485,11 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
         directory,
         projectId: resolvedDirectory.projectId,
         prompt,
-        goalInput,
+        goalInput: action === 'send' ? { ...goalInput, steer: true } : goalInput,
         requestedModel,
         requestedAgent: asNonEmptyString(payload.agent),
         requestedVariant: asNonEmptyString(payload.variant),
         reuseSessionSelection: true,
-        steerOpenGoal: action === 'send',
         clearResponseStyle: action === 'fork',
         promptedBySessionId: asNonEmptyString(payload.promptedBySessionId),
       });

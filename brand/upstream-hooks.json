@@ -941,6 +941,12 @@
       "why": "A build that saves work before each continuation needs to clean up when a goal completes or is cleared, so the runtime now tells server plugins (goalEnded) about those two endings. A review that timed out is no longer run alongside the next one for the same session, and a block from a review only settles a goal that is still the same, still active and not resumed during the review."
     }
   ],
+  "packages/web/server/lib/session-goal/dispatch-goal.ts": [
+    {
+      "hook": "goal-steer",
+      "why": "Holds what a server-created goal adds at dispatch, the steered objective and the first-turn reminder with its folder and ordered plan, so the session routes file does not grow to carry them."
+    }
+  ],
   "packages/web/server/lib/session-goal/ordered-plan.ts": [
     {
       "hook": "goal-plan",

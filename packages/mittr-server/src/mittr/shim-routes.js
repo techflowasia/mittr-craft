@@ -413,10 +413,6 @@ export function registerMittrShim(app, {
       if (!res.write(bytes)) await drained(res);
     };
 
-    // Relays one answer from Mittr. Its opening is held back until it differs
-    // from every other session's recent answer, so text that crossed over from
-    // another chat never reaches this one. Returns 'done', 'crossed', or
-    // 'ended' when the engine already has its last byte.
     const relay = async (answerBody) => {
       const quotaFrames = createQuotaStreamRewriter();
       const check = answerCrossing.open(sessionId);
