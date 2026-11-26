@@ -605,6 +605,24 @@
       "why": "A prompt the engine answered with a rejection left the turn suppressed, and a suppressed click returned silently, so Retry became a dead button; an answered, unambiguous rejection now releases the turn and a suppressed click throws so the control says so."
     }
   ],
+  "packages/web/bin/lib/DOWNSTREAM.md": [
+    {
+      "hook": "cli-wait",
+      "why": "Upstream's CLI module document stays as shipped, so where this build's CLI behaves differently is written in a document of its own beside it."
+    }
+  ],
+  "packages/web/bin/lib/cli-control.ts": [
+    {
+      "hook": "cli-wait",
+      "why": "session messages --wait sent the whole wait as one request, and Node's fetch gives up after 300 seconds without response headers, so every wait over five minutes ended in 'fetch failed' while the session was still busy. A messages wait now goes out in slices under that limit and is sent again after a lost connection until its timeout."
+    }
+  ],
+  "packages/web/bin/lib/cli-wait.ts": [
+    {
+      "hook": "cli-wait",
+      "why": "Runs a messages wait in slices under Node's 300-second header limit and retries lost connections with a short backoff until the whole timeout has passed."
+    }
+  ],
   "packages/web/server/DOCUMENTATION.md": [
     {
       "hook": "server-plugins",
