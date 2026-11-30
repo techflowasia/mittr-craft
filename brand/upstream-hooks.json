@@ -705,6 +705,10 @@
   ],
   "packages/web/server/lib/openchamber-sessions/routes.ts": [
     {
+      "hook": "cli-selection",
+      "why": "Promptless session creation warms the configured model and agent inputs and applies the default selection before returning, so the first send needs no selection flags."
+    },
+    {
       "hook": "session-response-recovery",
       "why": "Archiving a session or continuing from it is new intent from the person, so it cancels that session's pending recovery first and refuses while the recovery's admission is uncertain."
     },

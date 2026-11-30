@@ -636,6 +636,21 @@ describe('openchamber session routes', () => {
     });
   });
 
+  it('warms and stores defaults before a promptless create, then sends without selection flags', async () => {
+    const { app } = createApp({ selectionWarmUp: { pauseMs: 0, deadlineMs: 100 } });
+    agentListMock.mockResolvedValueOnce({ data: [] });
+    const created = await request(app).post('/api/openchamber/sessions')
+      .send({ directory: '/repo/app' }).expect(200);
+    expect(created.body.agent).toBe('build');
+    expect(sessionSwitchAgentMock).toHaveBeenCalledWith({ sessionID: 'ses_123', agent: 'build' });
+    expect(sessionSwitchModelMock).toHaveBeenCalled();
+    sessionGetMock.mockResolvedValue({ id: 'ses_123', location: { directory: '/repo/app' }, agent: 'build', model: { providerID: 'openai', id: 'gpt-5.5' } });
+    agentListMock.mockResolvedValue({ data: [] });
+    await request(app).post('/api/openchamber/sessions/ses_123/send')
+      .send({ directory: '/repo/app', prompt: 'Continue' }).expect(200);
+    expect(sessionPromptMock).toHaveBeenCalled();
+  });
+
   it('records no name when the session is created without a title', async () => {
     const { app } = createApp();
     await request(app)

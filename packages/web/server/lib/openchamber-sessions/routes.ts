@@ -1284,17 +1284,15 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
         throw new OpenChamberControlError(`The project's setup commands are still running in ${checkoutRoot}, so no session started there. Retry in that folder once they finish`, 503);
       }
       client = clientFor(sessionDirectory);
-      if (prompt) {
-        selection = await selectForSession({
-          client,
-          directory: sessionDirectory,
-          projectId: resolvedDirectory.projectId,
-          requestedModel: model,
-          requestedAgent: agent,
-          requestedVariant: variant,
-          warmUp: Boolean(worktree),
-        });
-      }
+      selection = await selectForSession({
+        client,
+        directory: sessionDirectory,
+        projectId: resolvedDirectory.projectId,
+        requestedModel: model,
+        requestedAgent: agent,
+        requestedVariant: variant,
+        warmUp: true,
+      });
     } catch (error) {
       if (!worktree) throw error;
       const failure = asControlError(error, 'Session creation prerequisites failed');
@@ -1318,7 +1316,9 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
     const sessionID = await createSession(createInput);
     onCreated();
 
-    let dispatch: Selection & Omit<DispatchResult, 'model'> = { model, agent, variant, promptDispatched: false, dispatchedAsCommand: false };
+    if (!prompt) await applySessionSelection({ client, sessionID, ...selection });
+
+    let dispatch: Selection & Omit<DispatchResult, 'model'> = { ...selection, promptDispatched: false, dispatchedAsCommand: false };
     if (prompt) {
       dispatch = await dispatchPrompt({
         client,
@@ -1345,9 +1345,9 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
     if (resolvedDirectory.projectId) result.projectId = resolvedDirectory.projectId;
     if (title) result.title = title;
     if (worktree) result.worktree = worktree;
-    if (prompt && dispatch.model) result.model = dispatch.model;
-    if (prompt && dispatch.agent) result.agent = dispatch.agent;
-    if (prompt && dispatch.variant) result.variant = dispatch.variant;
+    if (dispatch.model) result.model = dispatch.model;
+    if (dispatch.agent) result.agent = dispatch.agent;
+    if (dispatch.variant) result.variant = dispatch.variant;
     if (dispatch.promptError) result.promptError = dispatch.promptError;
     if (goalInput.enabled) result.goalEnabled = true;
     if (goalInput.tokenBudget) result.goalTokenBudget = goalInput.tokenBudget;
