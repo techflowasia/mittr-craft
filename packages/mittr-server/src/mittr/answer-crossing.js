@@ -11,6 +11,20 @@ const CROSSING_MS = 2 * 60 * 60_000;
 const REMEMBERED_CROSSINGS = 50;
 const MESSAGE_WINDOW_MS = 30_000;
 const REMEMBERED_MESSAGES = 1_000;
+const ANCHOR_CHARS = 16;
+
+const sharesRun = (answer, other) => {
+  if (other.indexedText !== other.text) {
+    other.indexedText = other.text;
+    other.anchors = new Set();
+    for (let at = 0; at + ANCHOR_CHARS <= other.text.length; at += 1) other.anchors.add(other.text.slice(at, at + ANCHOR_CHARS));
+  }
+  for (let start = 0; start + OPENING_CHARS <= answer.text.length; start += 1) {
+    if (!other.anchors.has(answer.text.slice(start, start + ANCHOR_CHARS))) continue;
+    if (other.text.includes(answer.text.slice(start, start + OPENING_CHARS))) return start;
+  }
+  return -1;
+};
 
 const parsedOrNull = (text) => {
   try {
@@ -102,9 +116,9 @@ export const createAnswerCrossing = ({ now = Date.now } = {}) => {
       const probe = opening.slice(0, OPENING_CHARS);
       const others = othersOf(sessionId);
       for (const other of others) {
-        for (let start = 0; start + OPENING_CHARS <= answer.text.length; start += 1) {
+        const start = sharesRun(answer, other);
+        if (start !== -1) {
           const text = answer.text.slice(start, start + OPENING_CHARS);
-          if (!other.text.includes(text)) continue;
           from = other.sessionId;
           answer.crossed = true;
           crossings.push({ sessionId, from, text: answer.text.slice(start, start + QUOTED_CHARS), at: now() });
