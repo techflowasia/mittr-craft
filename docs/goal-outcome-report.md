@@ -24,6 +24,7 @@ Deferral reports in English or Thai force up to three continuations per goal, th
 - Real temporary git repository through the guard, built plugin aggregator and built review: two dirty-work continuations, then `uncommitted changes`, then completion allowed after committing.
 - Isolated VS Code suite: **77/77 files passed**; Electron suite: **79/79 files passed**. SDK stage: **37/37 files passed**.
 - UI suite: **1,447/1,447 files passed**. Browser failures under contention both passed standalone: quote-popover **1 test**, JSON tree **8 tests**.
+- Git network suite standalone: **204 passed, 1 existing skip**, clearing both failures from the contended full-web attempt.
 - Five `goal-outcome` entries in `brand/upstream-hooks.json`; nine exact regenerated upstream source/test/documentation patches verified against `brand/UPSTREAM`. Downstream behavior documented beside the goal runtime.
 - Existing send-route integration proves a send with `--goal` keeps the original objective and appends the steer. No route edits needed.
 
