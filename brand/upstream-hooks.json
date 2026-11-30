@@ -883,6 +883,10 @@
   ],
   "packages/web/server/lib/server-plugins.ts": [
     {
+      "hook": "goal-outcome",
+      "why": "Preserves the optional forced continuation answer across plugin aggregation and types the completion-check input so completion guards reach the goal runtime; a plugin block still wins."
+    },
+    {
       "hook": "server",
       "why": "A build shipped under another name needs server-side behaviour of its own, such as extra variables for the managed OpenCode or a route of its own, without patching the server for each one."
     },

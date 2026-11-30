@@ -8,6 +8,8 @@ The continuation reviewer is consulted before a complete audit settles, with opt
 
 The audit's user-only blockers now mean credentials, payments, external approvals, inaccessible devices or choices changing the requested product. Implementation options and fixable failures are not user blockers. Mission instructions ask the agent to choose against the objective and existing design docs, note the choice in the commit and continue.
 
+`server-plugins.ts` preserves `continue: true` when joining plugin notes and forwards the completion-check input. A block from any plugin still wins over continuation.
+
 ## Background commands from earlier rounds
 
 Upstream waits only for a background command started in the current round and audits over one started earlier, such as a dev server. This build waits for every running background command of the session, whatever round started it, until that command has run for 30 minutes. The session's own commands are the ones in OpenCode's job list for its subagent tree, or, without a job list, the folder's commands whose session is this one.
