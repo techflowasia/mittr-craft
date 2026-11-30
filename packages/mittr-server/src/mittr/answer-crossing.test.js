@@ -33,13 +33,13 @@ test('the same session repeating its own answer is not crossed', () => {
   assert.equal(answer.observe(bytes(contentLine(REPORT))), 'clean');
 });
 
-test('an answer is clean as soon as its opening differs from every other session\'s', () => {
+test('a clean opening does not hide a later shared run', () => {
   const crossing = createAnswerCrossing();
   finishedAnswer(crossing, 'ses_a', REPORT);
 
   const answer = crossing.open('ses_b');
   assert.equal(answer.observe(bytes(contentLine('The required tests'))), 'clean');
-  assert.equal(answer.observe(bytes(contentLine(REPORT))), 'clean');
+  assert.equal(answer.observe(bytes(contentLine(REPORT))), 'crossed');
 });
 
 test('a tool call or a finish with only a short shared opening is clean', () => {
@@ -148,4 +148,36 @@ test('content split across lines and chunks is read whole', () => {
   const answer = crossing.open('ses_b');
   const pieces = REPORT.match(/.{1,7}/g).map(contentLine).join('');
   assert.equal(answer.observe(bytes(pieces)), 'crossed');
+});
+
+test('interior overlap detects every offset at 80 characters but not 79', () => {
+  for (const length of [79, 80]) {
+    const crossing = createAnswerCrossing();
+    const shared = 'abcdefghijklmnopqrstuvwxyz0123456789'.repeat(3).slice(0, length);
+    finishedAnswer(crossing, 'ses_a', `Source before|${shared}|source after`);
+    const answer = crossing.open('ses_b');
+    assert.equal(answer.observeAnswer({ choices: [{ message: { content: `Different before:${shared}:different after` } }] }), length === 80 ? 'crossed' : 'clean');
+  }
+});
+
+test('duplicate user messages are hashed across sessions within 30 seconds only', () => {
+  let clock = 0;
+  const crossing = createAnswerCrossing({ now: () => clock });
+  const messages = [{ role: 'user', content: 'Private objective' }];
+  assert.equal(crossing.observeMessage('ses_a', messages), null);
+  assert.equal(crossing.observeMessage('ses_a', messages), null);
+  assert.deepEqual(crossing.observeMessage('ses_b', messages), { sessionId: 'ses_b', from: 'ses_a', at: 0 });
+  clock = 30_001;
+  assert.equal(crossing.observeMessage('ses_c', messages), null);
+  assert.equal(crossing.observeMessage(null, messages), null);
+  assert.equal(crossing.observeMessage('ses_d', [{ role: 'user', content: '' }]), null);
+  assert.equal(crossing.observeMessage('ses_e', [...messages, { role: 'assistant', content: 'history' }]), null);
+});
+
+test('overlap after the retained prefix is still detected', () => {
+  const crossing = createAnswerCrossing();
+  finishedAnswer(crossing, 'ses_a', REPORT);
+  const answer = crossing.open('ses_b');
+  answer.observe(bytes(contentLine('unique destination '.repeat(500))));
+  assert.equal(answer.observe(bytes(contentLine(REPORT))), 'crossed');
 });

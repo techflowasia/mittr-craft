@@ -1,12 +1,16 @@
+import { createHash } from 'node:crypto';
+
 const OPENING_CHARS = 80;
 const WHOLE_ANSWER_CHARS = 40;
 const KEPT_CHARS = 8_000;
 const REMEMBER_MS = 10 * 60_000;
 const REMEMBERED_ANSWERS = 100;
-const WINDOW_STEP = 40;
+const WINDOW_STEP = 1;
 const QUOTED_CHARS = 400;
 const CROSSING_MS = 2 * 60 * 60_000;
 const REMEMBERED_CROSSINGS = 50;
+const MESSAGE_WINDOW_MS = 30_000;
+const REMEMBERED_MESSAGES = 1_000;
 
 const parsedOrNull = (text) => {
   try {
@@ -62,6 +66,7 @@ export const createAnswerCrossing = ({ now = Date.now } = {}) => {
   const finished = [];
   const live = new Set();
   const crossings = [];
+  const messages = new Map();
 
   const forget = () => {
     const oldest = now() - REMEMBER_MS;
@@ -72,7 +77,7 @@ export const createAnswerCrossing = ({ now = Date.now } = {}) => {
 
   const othersOf = (sessionId) => {
     forget();
-    return [...finished, ...live].filter((answer) => answer.sessionId !== sessionId && answer.text.trimStart().length >= OPENING_CHARS);
+    return [...finished, ...live].filter((answer) => !answer.crossed && answer.sessionId !== sessionId && answer.text.trimStart().length >= OPENING_CHARS);
   };
 
   const recordReceived = (answer) => {
@@ -88,24 +93,46 @@ export const createAnswerCrossing = ({ now = Date.now } = {}) => {
     if (!sessionId) return null;
     const answer = { sessionId, text: '', marks: [] };
     let state = 'pending';
+    let from = null;
     live.add(answer);
 
     const judge = (ended) => {
       const opening = answer.text.trimStart();
       if (!opening) return ended ? 'clean' : 'pending';
       const probe = opening.slice(0, OPENING_CHARS);
-      const shared = othersOf(sessionId).some((other) => other.text.includes(probe));
+      const others = othersOf(sessionId);
+      for (const other of others) {
+        for (let start = 0; start + OPENING_CHARS <= answer.text.length; start += 1) {
+          const text = answer.text.slice(start, start + OPENING_CHARS);
+          if (!other.text.includes(text)) continue;
+          from = other.sessionId;
+          answer.crossed = true;
+          crossings.push({ sessionId, from, text: answer.text.slice(start, start + QUOTED_CHARS), at: now() });
+          forget();
+          return 'crossed';
+        }
+      }
+      const shared = others.find((other) => other.text.includes(probe));
       if (!shared) return 'clean';
-      if (probe.length >= OPENING_CHARS || (ended && probe.length >= WHOLE_ANSWER_CHARS)) return 'crossed';
+      if (probe.length >= OPENING_CHARS || (ended && probe.length >= WHOLE_ANSWER_CHARS)) {
+        from = shared.sessionId;
+        answer.crossed = true;
+        return 'crossed';
+      }
       return ended ? 'clean' : 'pending';
     };
 
     const take = ({ text, ended }) => {
-      if (text && answer.text.length < KEPT_CHARS) {
-        answer.text = (answer.text + text).slice(0, KEPT_CHARS);
+      if (text) {
+        answer.text += text;
         answer.marks.push({ end: answer.text.length, at: now() });
       }
-      if (state === 'pending') state = judge(ended);
+      if (state !== 'crossed') state = judge(ended);
+      const removed = Math.max(0, answer.text.length - KEPT_CHARS);
+      if (removed > 0) {
+        answer.text = answer.text.slice(removed);
+        answer.marks = answer.marks.map((mark) => ({ ...mark, end: mark.end - removed })).filter((mark) => mark.end > 0);
+      }
       return state;
     };
 
@@ -113,6 +140,7 @@ export const createAnswerCrossing = ({ now = Date.now } = {}) => {
       observe: (bytes) => take(readFrames(bytes)),
       observeAnswer: (body) => take({ ...readFrame(body), ended: true }),
       state: () => state,
+      from: () => from,
       close() {
         if (!live.delete(answer)) return;
         if (state === 'pending') state = 'clean';
@@ -131,5 +159,21 @@ export const createAnswerCrossing = ({ now = Date.now } = {}) => {
     return taken;
   };
 
-  return { open, takeCrossings };
+  const observeMessage = (sessionId, history) => {
+    if (!sessionId || !Array.isArray(history)) return null;
+    const message = history.at(-1);
+    if (message?.role !== 'user') return null;
+    const content = message.content;
+    if (!(typeof content === 'string' && content.trim()) && !(Array.isArray(content) && content.length > 0)) return null;
+    const at = now();
+    for (const [id, entry] of messages) if (at - entry.at > MESSAGE_WINDOW_MS) messages.delete(id);
+    const hash = createHash('sha256').update(JSON.stringify(content)).digest('hex');
+    const other = [...messages].find(([id, entry]) => id !== sessionId && entry.hash === hash);
+    messages.delete(sessionId);
+    messages.set(sessionId, { hash, at });
+    if (messages.size > REMEMBERED_MESSAGES) messages.delete(messages.keys().next().value);
+    return other ? { sessionId, from: other[0], at } : null;
+  };
+
+  return { open, takeCrossings, observeMessage };
 };
