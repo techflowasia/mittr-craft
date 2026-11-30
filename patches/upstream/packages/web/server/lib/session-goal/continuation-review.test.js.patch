@@ -1,9 +1,9 @@
 diff --git a/packages/web/server/lib/session-goal/continuation-review.test.js b/packages/web/server/lib/session-goal/continuation-review.test.js
 new file mode 100644
-index 000000000..9f51a0ca9
+index 000000000..45cf41534
 --- /dev/null
 +++ b/packages/web/server/lib/session-goal/continuation-review.test.js
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,78 @@
 +import { afterEach, describe, expect, it, vi } from 'vitest';
 +
 +import { createContinuationReview } from './continuation-review.js';
@@ -16,6 +16,12 @@ index 000000000..9f51a0ca9
 +});
 +
 +describe('continuation review', () => {
++  it('preserves a forced continuation and the completion check input', async () => {
++    const reviewer = vi.fn(async () => ({ continue: true, note: 'Continue now.' }));
++    const answer = await createContinuationReview(reviewer)({ ...input, completing: true });
++    expect(answer.continue).toBe(true);
++    expect(reviewer).toHaveBeenCalledWith({ ...input, completing: true });
++  });
 +  it('passes the reviewer\'s block and note on, trimmed', async () => {
 +    const review = createContinuationReview(async (asked) => ({ block: ` looping: ${asked.sessionId} `, note: ' change approach ' }));
 +

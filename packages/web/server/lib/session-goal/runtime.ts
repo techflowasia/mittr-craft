@@ -866,6 +866,7 @@ export const createSessionGoalRuntime = ({
     }
 
     let audit = null;
+    let review: Awaited<ReturnType<typeof reviewTurn>> | null = null;
     let auditFailStreak = goal.auditFailStreak;
     if (!(lastAssistantInfo.summary === true || abortedTail || lengthTail)) {
       audit = await runAudit({ goal: { ...goal, objective: effectiveObjective }, assistantText, directory, lastAssistantInfo: executionInfo ?? lastAssistantInfo });
@@ -883,7 +884,15 @@ export const createSessionGoalRuntime = ({
         auditFailStreak = 0;
       }
 
-      if (audit?.verdict === 'complete') {
+      if (audit?.verdict === 'complete' || audit?.verdict === 'blocked') {
+        const input = { sessionId, directory, goalId: goal.id, resumed: goal.statusReason === 'resumed' };
+        review = await reviewTurn(audit.verdict === 'complete' ? { ...input, completing: true } : input);
+      }
+      if (review) {
+        const latest = await readGoal(sessionId);
+        if (!isCurrent() || latest?.id !== goal.id || latest.status !== 'active' || latest.updatedAt !== goal.updatedAt) return;
+      }
+      if (audit?.verdict === 'complete' && !review?.continue && !review?.crossed && !review?.block) {
         await settleGoal({
           sessionId, directory, goal, status: 'complete', statusReason: 'verified by audit', tokensUsed, tokensBaseline, tokensCommitted, lastAccountedMessageID,
           evaluationProviderID: audit.evaluationProviderID, evaluationModelID: audit.evaluationModelID,
@@ -891,8 +900,7 @@ export const createSessionGoalRuntime = ({
         return;
       }
 
-      const crossed = audit?.verdict === 'blocked' && (await reviewTurn({ sessionId, directory, goalId: goal.id, resumed: goal.statusReason === 'resumed' })).crossed;
-      if (audit?.verdict === 'blocked' && !crossed) {
+      if (audit?.verdict === 'blocked' && !review?.crossed && !review?.continue && !review?.block) {
         await settleGoal({
           sessionId, directory, goal, status: 'blocked', statusReason: needsFromUser(assistantText) ?? 'waiting for user input', tokensUsed, tokensBaseline, tokensCommitted, lastAccountedMessageID,
           evaluationProviderID: audit.evaluationProviderID, evaluationModelID: audit.evaluationModelID,
@@ -902,7 +910,7 @@ export const createSessionGoalRuntime = ({
     }
 
     if (responseRecovery?.isReserved(sessionId)) return;
-    const review = await reviewTurn({ sessionId, directory, goalId: goal.id, resumed: goal.statusReason === 'resumed' });
+    review ??= await reviewTurn({ sessionId, directory, goalId: goal.id, resumed: goal.statusReason === 'resumed' });
     if (review.block) {
       const latest = await readGoal(sessionId);
       if (latest?.id !== goal.id || latest.status !== 'active' || latest.updatedAt !== goal.updatedAt) return;

@@ -903,6 +903,10 @@
   ],
   "packages/web/server/lib/server-plugins.ts": [
     {
+      "hook": "goal-outcome",
+      "why": "Preserves the optional forced continuation answer across plugin aggregation and types the completion-check input so completion guards reach the goal runtime; a plugin block still wins."
+    },
+    {
       "hook": "server",
       "why": "A build shipped under another name needs server-side behaviour of its own, such as extra variables for the managed OpenCode or a route of its own, without patching the server for each one."
     },
@@ -933,7 +937,17 @@
       "why": "A downstream build that wants a next-prompt suggestion after every reply, not only while requested work is unfinished, had no way to change the suggestion instructions short of editing the prompt. A server plugin may now register a suggestion style through registerSuggestionStyle on the plugin context; its suggestionRules() take the place of the suggestion instructions alone, while the recap, the JSON shape, the language rule, the suggestion switch and the runtime filters stay upstream's, and rules that throw or are not a non-empty list of text leave the built-in instructions. With no style registered the prompt is byte-identical."
     }
   ],
+  "packages/web/server/lib/session-goal/audit.ts": [
+    {
+      "hook": "goal-outcome",
+      "why": "Only user-only actions or product-changing choices block autonomous goals; implementation choices follow the objective and existing design docs and are recorded in the commit."
+    }
+  ],
   "packages/web/server/lib/session-goal/DOWNSTREAM.md": [
+    {
+      "hook": "goal-outcome",
+      "why": "Documents completion review, bounded deferrals and tracked-change reminders, and the narrower user-only audit criteria."
+    },
     {
       "hook": "goal-shell-wait",
       "why": "Upstream's goal module document stays as shipped, so where this build's goal runtime behaves differently is written in a document of its own beside it."
@@ -956,6 +970,10 @@
     }
   ],
   "packages/web/server/lib/session-goal/continuation-review.ts": [
+    {
+      "hook": "goal-outcome",
+      "why": "Carries an optional completing input and explicit continue answer so a guard can veto premature completion or a deferral misclassified as a user blocker without changing behavior when no reviewer is installed."
+    },
     {
       "hook": "session-goal-review",
       "why": "The continuation review's timeout, answer parsing and failure handling live beside the goal runtime instead of in it, so the runtime grows by its call site only. Goal mode kept re-prompting a session whose turns looped (the same command 35 times, edits that changed nothing) and had no way for a build to look at a turn before the next nudge or to save work first. The runtime now asks the server plugins once, right before each continuation; a plugin may add a note to the prompt or have the goal settled as blocked with its reason through the existing settlement notification. Without a plugin that answers, the prompt and the loop are unchanged."
@@ -988,6 +1006,10 @@
     }
   ],
   "packages/web/server/lib/session-goal/runtime.ts": [
+    {
+      "hook": "goal-outcome",
+      "why": "Consults the guard before complete settlement, reuses that review for continuation and respects forced continuation or block answers; checks the goal is still current after the review."
+    },
     {
       "hook": "session-response-recovery",
       "why": "Goal mode re-prompts a session on its own, so it holds off while a response recovery owns that session and rechecks right before it prompts."

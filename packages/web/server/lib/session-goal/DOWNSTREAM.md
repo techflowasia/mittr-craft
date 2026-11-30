@@ -2,6 +2,14 @@
 
 `DOCUMENTATION.md` beside this file describes the goal runtime as upstream ships it. This build keeps that document as it is and lists here where its runtime behaves differently, so a later upstream update can be checked against both.
 
+## Review before completion and deferred work
+
+The continuation reviewer is consulted before a complete audit settles, with optional `completing: true` input. Its optional `continue: true` answer overrides a complete or user-blocked audit and sends its note through the ordinary continuation path; a block answer settles as blocked. Crossed-text corrections also override completion. The runtime reuses this review once per tick and checks that the goal has not changed while it ran. With no reviewer, settlement is unchanged. The Mittr guard uses this seam for three bounded deferral continuations and two reminders for tracked uncommitted changes; its environment opt-out and limits are documented in `packages/mittr-server/src/goal-guard/DOCUMENTATION.md`.
+
+The audit's user-only blockers now mean credentials, payments, external approvals, inaccessible devices or choices changing the requested product. Implementation options and fixable failures are not user blockers. Mission instructions ask the agent to choose against the objective and existing design docs, note the choice in the commit and continue.
+
+`server-plugins.ts` preserves `continue: true` when joining plugin notes and forwards the completion-check input. A block from any plugin still wins over continuation.
+
 ## Background commands from earlier rounds
 
 Upstream waits only for a background command started in the current round and audits over one started earlier, such as a dev server. This build waits for every running background command of the session, whatever round started it, until that command has run for 30 minutes. The session's own commands are the ones in OpenCode's job list for its subagent tree, or, without a job list, the folder's commands whose session is this one.

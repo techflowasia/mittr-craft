@@ -1,10 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { stopStatement } from './stop-report.js';
+import { deferralStatement, stopStatement } from './stop-report.js';
 import { read, say, step } from './test-records.js';
 
 const turn = (...texts) => [step(read('a.ts')), ...texts.map((text) => step(say(text)))];
+
+test('the final report identifies deferred work in English and Thai', () => {
+  for (const text of ["I'll continue when the build returns.", 'Next I will run the checks.', 'I will resume the tests.', 'Two gaps to cover next.', 'Once the build returns, I can finish.', 'จะทำต่อเมื่อ build เสร็จ', 'ต่อไปจะทดสอบ']) {
+    assert.equal(deferralStatement(turn(text)), text);
+  }
+  assert.equal(deferralStatement(turn("I'll continue later.", 'Done.')), null);
+  assert.equal(deferralStatement(turn('Done. Nothing remains.')), null);
+});
 
 test('a report that says the agent had to stop names that sentence', () => {
   const records = turn('Looking at G17R.', 'I had to stop at G17R: the jest config cannot load. I made no commits or progress ticks.\nDone: nothing');

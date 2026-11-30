@@ -1,5 +1,5 @@
 diff --git a/packages/web/server/lib/session-goal/runtime.ts b/packages/web/server/lib/session-goal/runtime.ts
-index b0506fe26..ad2be7437 100644
+index b0506fe26..e4675ef7d 100644
 --- a/packages/web/server/lib/session-goal/runtime.ts
 +++ b/packages/web/server/lib/session-goal/runtime.ts
 @@ -4,6 +4,10 @@ import path from 'path';
@@ -131,13 +131,37 @@ index b0506fe26..ad2be7437 100644
        if (stillWaiting) {
          armTimer(sessionId, directory, recheckMs);
          return;
-@@ -880,15 +891,24 @@ export const createSessionGoalRuntime = ({
+@@ -855,6 +866,7 @@ export const createSessionGoalRuntime = ({
+     }
+ 
+     let audit = null;
++    let review: Awaited<ReturnType<typeof reviewTurn>> | null = null;
+     let auditFailStreak = goal.auditFailStreak;
+     if (!(lastAssistantInfo.summary === true || abortedTail || lengthTail)) {
+       audit = await runAudit({ goal: { ...goal, objective: effectiveObjective }, assistantText, directory, lastAssistantInfo: executionInfo ?? lastAssistantInfo });
+@@ -872,7 +884,15 @@ export const createSessionGoalRuntime = ({
+         auditFailStreak = 0;
+       }
+ 
+-      if (audit?.verdict === 'complete') {
++      if (audit?.verdict === 'complete' || audit?.verdict === 'blocked') {
++        const input = { sessionId, directory, goalId: goal.id, resumed: goal.statusReason === 'resumed' };
++        review = await reviewTurn(audit.verdict === 'complete' ? { ...input, completing: true } : input);
++      }
++      if (review) {
++        const latest = await readGoal(sessionId);
++        if (!isCurrent() || latest?.id !== goal.id || latest.status !== 'active' || latest.updatedAt !== goal.updatedAt) return;
++      }
++      if (audit?.verdict === 'complete' && !review?.continue && !review?.crossed && !review?.block) {
+         await settleGoal({
+           sessionId, directory, goal, status: 'complete', statusReason: 'verified by audit', tokensUsed, tokensBaseline, tokensCommitted, lastAccountedMessageID,
+           evaluationProviderID: audit.evaluationProviderID, evaluationModelID: audit.evaluationModelID,
+@@ -880,15 +900,23 @@ export const createSessionGoalRuntime = ({
          return;
        }
  
 -      if (audit?.verdict === 'blocked') {
-+      const crossed = audit?.verdict === 'blocked' && (await reviewTurn({ sessionId, directory, goalId: goal.id, resumed: goal.statusReason === 'resumed' })).crossed;
-+      if (audit?.verdict === 'blocked' && !crossed) {
++      if (audit?.verdict === 'blocked' && !review?.crossed && !review?.continue && !review?.block) {
          await settleGoal({
 -          sessionId, directory, goal, status: 'blocked', statusReason: 'waiting for user input', tokensUsed, tokensBaseline, tokensCommitted, lastAccountedMessageID,
 +          sessionId, directory, goal, status: 'blocked', statusReason: needsFromUser(assistantText) ?? 'waiting for user input', tokensUsed, tokensBaseline, tokensCommitted, lastAccountedMessageID,
@@ -148,7 +172,7 @@ index b0506fe26..ad2be7437 100644
      }
  
 +    if (responseRecovery?.isReserved(sessionId)) return;
-+    const review = await reviewTurn({ sessionId, directory, goalId: goal.id, resumed: goal.statusReason === 'resumed' });
++    review ??= await reviewTurn({ sessionId, directory, goalId: goal.id, resumed: goal.statusReason === 'resumed' });
 +    if (review.block) {
 +      const latest = await readGoal(sessionId);
 +      if (latest?.id !== goal.id || latest.status !== 'active' || latest.updatedAt !== goal.updatedAt) return;
@@ -158,7 +182,7 @@ index b0506fe26..ad2be7437 100644
      const written = await writeGoal(sessionId, directory, goal.id, (current) => {
        const patch: Partial<SessionGoal> = {
          tokensUsed,
-@@ -918,7 +938,9 @@ export const createSessionGoalRuntime = ({
+@@ -918,7 +946,9 @@ export const createSessionGoalRuntime = ({
      }
  
      console.log(`[session-goal] continuing ${sessionId} (turn ${written.turnsUsed}/${maxAutoTurns}, tokens ${written.tokensUsed}${written.tokenBudget ? `/${written.tokenBudget}` : ''})`);
@@ -169,7 +193,7 @@ index b0506fe26..ad2be7437 100644
    };
  
    const finishInflight = (sessionId: string) => {
-@@ -938,7 +960,7 @@ export const createSessionGoalRuntime = ({
+@@ -938,7 +968,7 @@ export const createSessionGoalRuntime = ({
        }
        timers.delete(sessionId);
        inflight.add(sessionId);
@@ -178,7 +202,7 @@ index b0506fe26..ad2be7437 100644
          .catch((cause: unknown) => {
            console.warn('[session-goal] tick failed:', errorDetail(cause));
          })
-@@ -968,6 +990,7 @@ export const createSessionGoalRuntime = ({
+@@ -968,6 +998,7 @@ export const createSessionGoalRuntime = ({
      if (!goal || goal.status !== 'active') {
        readAttempts.delete(sessionId);
        clearTimer(sessionId);

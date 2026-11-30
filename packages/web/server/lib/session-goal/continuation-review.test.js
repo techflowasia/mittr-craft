@@ -10,6 +10,12 @@ afterEach(() => {
 });
 
 describe('continuation review', () => {
+  it('preserves a forced continuation and the completion check input', async () => {
+    const reviewer = vi.fn(async () => ({ continue: true, note: 'Continue now.' }));
+    const answer = await createContinuationReview(reviewer)({ ...input, completing: true });
+    expect(answer.continue).toBe(true);
+    expect(reviewer).toHaveBeenCalledWith({ ...input, completing: true });
+  });
   it('passes the reviewer\'s block and note on, trimmed', async () => {
     const review = createContinuationReview(async (asked) => ({ block: ` looping: ${asked.sessionId} `, note: ' change approach ' }));
 

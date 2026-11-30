@@ -1270,19 +1270,61 @@ describe('session goal continuation review', () => {
     }
   });
 
-  it('is not asked when the check settles the goal as complete', async () => {
+  it.each([
+    [{ continue: true, note: 'Commit or revert the tracked changes before finishing' }, 'active'],
+    [{ block: 'uncommitted changes' }, 'blocked'],
+    [{}, 'complete'],
+  ])('consults the guard before completing and respects its answer %j', async (answer, status) => {
     quiet();
-    v2OpenCode({ messages: [userTurn, assistantRecord()] });
-    const reviewContinuation = vi.fn(async () => ({ block: 'looping' }));
+    const { calls } = v2OpenCode({ messages: [userTurn, assistantRecord()] });
+    const seam = wired({ openchamber: { goal: activeGoal() } });
+    const reviewContinuation = vi.fn(async () => answer);
     const { runtime } = makeRuntime({
-      ...wired({ openchamber: { goal: activeGoal() } }),
+      ...seam,
       getSmallModelService: async () => ({ generateSmallModelText: async () => ({ text: smallModelSays({ all_done: true }) }) }),
       reviewContinuation,
     });
 
     await runTick(runtime);
 
-    expect(reviewContinuation).not.toHaveBeenCalled();
+    expect(reviewContinuation).toHaveBeenCalledExactlyOnceWith({ sessionId: SESSION_ID, directory: '/repo', goalId: 'goal_1', resumed: false, completing: true });
+    expect(seam.persistSessionGoal.mock.calls.at(-1)[2]).toMatchObject({ status });
+    expect(prompts(calls)).toHaveLength(status === 'active' ? 1 : 0);
+    if (status === 'active') expect(prompts(calls)[0].body.text).toContain(answer.note);
+  });
+
+  it('continues deferred work even when the audit calls it blocked', async () => {
+    quiet();
+    const { calls } = v2OpenCode({ messages: [userTurn, assistantRecord()] });
+    const seam = wired({ openchamber: { goal: activeGoal() } });
+    const reviewContinuation = vi.fn(async () => ({ continue: true, note: 'Continue now: run the checks.' }));
+    const { runtime } = makeRuntime({
+      ...seam, reviewContinuation,
+      getSmallModelService: async () => ({ generateSmallModelText: async () => ({ text: smallModelSays({ needs_user: true }) }) }),
+    });
+    await runTick(runtime);
+    expect(reviewContinuation).toHaveBeenCalledTimes(1);
+    expect(prompts(calls)[0].body.text).toContain('Continue now: run the checks.');
+    expect(seam.persistSessionGoal.mock.calls.at(-1)[2]).toMatchObject({ status: 'active' });
+  });
+
+  it('does not complete a goal changed while its completion review ran', async () => {
+    quiet();
+    const { calls } = v2OpenCode({ messages: [userTurn, assistantRecord()] });
+    let goal = activeGoal();
+    const persistSessionGoal = vi.fn();
+    const { runtime, emitGoalNotification } = makeRuntime({
+      readSessionMetadata: async () => ({ openchamber: { goal } }), persistSessionGoal,
+      getSmallModelService: async () => ({ generateSmallModelText: async () => ({ text: smallModelSays({ all_done: true }) }) }),
+      reviewContinuation: async () => {
+        goal = activeGoal({ id: 'goal_2', updatedAt: 9 });
+        return {};
+      },
+    });
+    await runTick(runtime);
+    expect(persistSessionGoal).not.toHaveBeenCalled();
+    expect(emitGoalNotification).not.toHaveBeenCalled();
+    expect(prompts(calls)).toEqual([]);
   });
 
   it('does not block a goal that was resumed or changed while the review ran', async () => {

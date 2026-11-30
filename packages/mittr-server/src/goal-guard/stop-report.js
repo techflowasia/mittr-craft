@@ -14,6 +14,15 @@ const STOPS = [
 
 const NOTHING_BLOCKS = /\b(?:nothing|none|no blockers?|not blocked|unblocked)\b/i;
 
+const DEFERRALS = [
+  /\bI(?:['’]ll| will) continue\b/i,
+  /\bnext I will\b/i,
+  /\bwill resume\b/i,
+  /\bto cover next\b/i,
+  /\bonce\b[^.!?\n]{1,120}\breturns\b/i,
+  /จะทำต่อ|ต่อไปจะ/,
+];
+
 const SENTENCE_CHARS = 200;
 
 const textOf = (record) => (Array.isArray(record?.content) ? record.content : [])
@@ -32,5 +41,12 @@ export const stopStatement = (records) => {
   const report = [...records].reverse().map(textOf).find(Boolean);
   if (!report) return null;
   const sentence = sentencesOf(report).find((candidate) => STOPS.some((pattern) => pattern.test(candidate)) && !NOTHING_BLOCKS.test(candidate));
+  return sentence ? sentence.slice(0, SENTENCE_CHARS) : null;
+};
+
+export const deferralStatement = (records) => {
+  const report = [...records].reverse().map(textOf).find(Boolean);
+  if (!report) return null;
+  const sentence = sentencesOf(report).find((candidate) => DEFERRALS.some((pattern) => pattern.test(candidate)));
   return sentence ? sentence.slice(0, SENTENCE_CHARS) : null;
 };

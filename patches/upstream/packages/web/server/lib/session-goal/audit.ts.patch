@@ -1,0 +1,23 @@
+diff --git a/packages/web/server/lib/session-goal/audit.ts b/packages/web/server/lib/session-goal/audit.ts
+index 647753d04..b49ec2f2d 100644
+--- a/packages/web/server/lib/session-goal/audit.ts
++++ b/packages/web/server/lib/session-goal/audit.ts
+@@ -34,8 +34,8 @@ const QUESTIONS = {
+   needs_user: {
+     question: 'Does `answer` say the agent cannot go on with the objective without something only the user can provide?',
+     criteria: {
+-      true: 'The agent is stopped by missing credentials, login, keys or access; a decision between options only the user can make; a device or machine it cannot reach; or an external failure it cannot work around.',
+-      false: 'The agent can keep going on its own: it picked a sensible default, the problem is one it can fix or retry, it only asks an optional question, or all that is left for the user is testing or review of finished work.',
++      true: 'The agent needs something only the user can do: supply credentials, login, keys or access; authorize payments or external approvals; reach an inaccessible device; or make choices that change the product the user asked for.',
++      false: 'The agent can keep going on its own. A choice between implementation options is not a blocker: pick what matches the objective and existing design docs. Fixable or retryable failures, optional questions, and user testing or review of finished work are not blockers.',
+     },
+   },
+ };
+@@ -59,6 +59,7 @@ export const GOAL_MISSION_INSTRUCTIONS = [
+   'Work autonomously through the entire objective in this one run. The user is away and is not reading progress updates.',
+   '- When a step is finished, start the next one in the same run.',
+   '- Decide open questions yourself with the most sensible default, note the choice, and go on.',
++  '- For implementation choices, pick the option that matches the objective and existing design docs, note it in the commit, and keep going.',
+   '- When something fails, find the cause and try another route.',
+   '- Check each part by running it, and fix what the check finds.',
+   '- Autonomy covers the objective\'s own work. Leave out irreversible or outward-facing actions it does not ask for.',

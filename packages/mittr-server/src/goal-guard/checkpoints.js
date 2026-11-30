@@ -180,8 +180,12 @@ const newFilesNote = (newFiles) => {
   return parts.length > 0 ? ` Left out: ${parts.join(', ')}.` : '';
 };
 
-export const worktreeState = async ({ directory }) => {
+export const worktreeState = async ({ directory, trackedOnly = false }) => {
   if (!await isWorkTree(directory)) return null;
+  if (trackedOnly) {
+    const status = await gitOrNull(directory, ['status', '--porcelain=v1', '--untracked-files=no']);
+    return status === null ? null : Boolean(status);
+  }
   const parts = await Promise.all([
     gitOrNull(directory, ['rev-parse', '--verify', '--quiet', 'HEAD']),
     gitOrNull(directory, ['diff', '--no-ext-diff', '--no-color', 'HEAD']),

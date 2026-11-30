@@ -46,7 +46,13 @@ On 26 Nov 2026 a session ended its turn on "should I make A7 in the current chec
 
 The guard reads the turn's final report, the text of its last record that has any. When a sentence there says the agent stopped (`I had to stop at…`, `I cannot continue…`, `made no progress`, `I'm blocked on…`, a line that starts with `Blocked`), the guard asks the runtime to settle the goal as `blocked` with `agent stopped: <that sentence>`, cut to 200 characters, before any loop sign is weighed (`stop-report.js`). The settlement notification and the goal dialog then show why it stopped, where before the goal reopened with the same objective. A sentence that also says nothing blocks it (`Blocked: nothing`, `not blocked`, `no blockers`) does not count, nor does stopping a thing (`I had to stop the dev server`). A resumed goal is never blocked by the report that stopped it: Resume is the person's answer to it.
 
-Known limit: the phrases are English. A report written in another language is judged by the progress check alone.
+Known limit: stop phrases are English. Deferral phrases also cover Thai as described below; other languages rely on the progress check.
+
+## Deferred work and completion
+
+A final report that says "I'll continue", "next I will", "will resume", "to cover next", "once … returns", "จะทำต่อ" or "ต่อไปจะ" gets `continue: true` and `Continue now: <that sentence>`. Three such continuations are allowed per goal; a fourth deferral notifies the person and blocks with the deferred sentence as its reason. Duplicate reviews of one turn do not spend another attempt. Crossed-text corrections and resumed turns retain priority. The runtime still waits for running shell commands under its existing 30-minute bound before asking the guard.
+
+Before accepting a complete audit, the runtime asks with `completing: true`. The guard reads `worktreeState({ directory, trackedOnly: true })`, which reports whether git has staged or unstaged tracked changes without counting untracked files or changing the folder. It asks twice to "Commit or revert the tracked changes before finishing", with an explicit warning not to discard others' changes, then blocks with `uncommitted changes`. A clean folder, non-git folder or unreadable git state does not veto completion. Set `MITTRCRAFT_GOAL_REQUIRE_CLEAN_WORKTREE=0` in the server environment to disable this check; it is on otherwise. This server-only switch avoids changing the shared goal-settings schema. Counts live with the existing in-memory per-goal state and reset for a new goal or server restart.
 
 ## Stuck-goal notice
 

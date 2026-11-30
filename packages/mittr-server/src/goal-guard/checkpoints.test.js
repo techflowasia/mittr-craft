@@ -41,6 +41,20 @@ const repository = () => {
   return root;
 };
 
+test('tracked-only worktree state ignores new files but detects staged and unstaged changes', async () => {
+  const root = repository();
+  assert.equal(await worktreeState({ directory: root, trackedOnly: true }), false);
+  fs.writeFileSync(path.join(root, 'new.txt'), 'new');
+  assert.equal(await worktreeState({ directory: root, trackedOnly: true }), false);
+  fs.writeFileSync(path.join(root, 'lead.ts'), 'changed');
+  assert.equal(await worktreeState({ directory: root, trackedOnly: true }), true);
+  git(root, 'add', 'lead.ts');
+  assert.equal(await worktreeState({ directory: root, trackedOnly: true }), true);
+  git(root, 'commit', '-qm', 'change');
+  assert.equal(await worktreeState({ directory: root, trackedOnly: true }), false);
+  assert.equal(await worktreeState({ directory: path.join(root, 'missing'), trackedOnly: true }), null);
+});
+
 const fingerprint = (root) => ({
   status: git(root, 'status', '--porcelain=v1', '--untracked-files=all'),
   index: createHash('sha256').update(fs.readFileSync(path.join(root, '.git', 'index'))).digest('hex'),

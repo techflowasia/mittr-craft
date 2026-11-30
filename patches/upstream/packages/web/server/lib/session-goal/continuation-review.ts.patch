@@ -1,9 +1,9 @@
 diff --git a/packages/web/server/lib/session-goal/continuation-review.ts b/packages/web/server/lib/session-goal/continuation-review.ts
 new file mode 100644
-index 000000000..57affb24a
+index 000000000..01aed0f82
 --- /dev/null
 +++ b/packages/web/server/lib/session-goal/continuation-review.ts
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,75 @@
 +import { z } from 'zod';
 +
 +export interface ContinuationReviewInput {
@@ -11,12 +11,14 @@ index 000000000..57affb24a
 +  directory: string;
 +  goalId: string;
 +  resumed: boolean;
++  completing?: boolean;
 +}
 +
 +export interface ContinuationReview {
 +  block: string;
 +  note: string;
 +  crossed: boolean;
++  continue?: boolean;
 +}
 +
 +export interface GoalEnd {
@@ -32,7 +34,7 @@ index 000000000..57affb24a
 +const REVIEW_TIMEOUT_MS = 30_000;
 +const NO_REVIEW: ContinuationReview = { block: '', note: '', crossed: false };
 +
-+const answerSchema = z.object({ block: z.string().optional(), note: z.string().optional(), crossed: z.boolean().optional() }).nullish();
++const answerSchema = z.object({ block: z.string().optional(), note: z.string().optional(), crossed: z.boolean().optional(), continue: z.boolean().optional() }).nullish();
 +
 +export const createContinuationReview = (reviewer: ContinuationReviewer | null, timeoutMs = REVIEW_TIMEOUT_MS) => {
 +  const running = new Set<string>();
@@ -56,7 +58,9 @@ index 000000000..57affb24a
 +  });
 +  try {
 +    const answer = answerSchema.parse(await Promise.race([asked, timeout]));
-+    return { block: answer?.block?.trim() ?? '', note: answer?.note?.trim() ?? '', crossed: answer?.crossed === true };
++    const result: ContinuationReview = { block: answer?.block?.trim() ?? '', note: answer?.note?.trim() ?? '', crossed: answer?.crossed === true };
++    if (answer?.continue === true) result.continue = true;
++    return result;
 +  } catch (error) {
 +    console.warn('[session-goal] continuation review failed:', error instanceof Error ? error.message : error);
 +    return NO_REVIEW;
