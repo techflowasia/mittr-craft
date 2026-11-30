@@ -76,6 +76,30 @@ Run a prompt once, daily, weekly, or on a cron schedule. Scheduled tasks can use
 | **iOS / Android** | Review and steer work away from your desk, receive completion alerts, and use the terminal with touch controls |
 | **CLI / Server** | Run OpenChamber on a workstation or server, schedule work, manage remote access, and keep it available after login |
 
+## Install MittrCraft on macOS
+
+MittrCraft builds are for Apple Silicon Macs and are published as [GitHub Releases](https://github.com/techflowasia/mittr-craft/releases) of this repository. You need read access to the repository.
+
+**One command** (needs the GitHub CLI: `brew install gh`, then `gh auth login`):
+
+```bash
+gh release download --repo techflowasia/mittr-craft --pattern install-mac.sh --clobber && zsh install-mac.sh
+```
+
+The script:
+- downloads the latest release;
+- closes MittrCraft;
+- keeps the previous app in Applications as `MittrCraft-before-<version>-<time>.app`;
+- installs the new version and opens it.
+
+Options:
+- `--tag v2.7.3-mittr.1.0.5` installs a specific release.
+- `--dry-run` only shows the installed and new versions.
+
+**By hand:** download `MittrCraft-<version>-mac-arm64.dmg` from the latest release, close MittrCraft, and drag the app onto Applications.
+
+The app is not signed with an Apple Developer ID. On first launch, right-click it and choose **Open**, or allow it in System Settings → Privacy & Security. macOS may ask again for permissions such as Accessibility or Screen Recording after an update.
+
 ## Quick start
 
 ### Desktop for macOS, Windows, and Linux

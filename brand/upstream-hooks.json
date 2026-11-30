@@ -76,7 +76,7 @@
     },
     {
       "hook": "menu",
-      "why": "The native menus take their labels from per-locale tables that spell the app's name inside them (\"About OpenChamber\", \"\u00dcber OpenChamber\", the application menu title and so on, in every language), so a product with its own name showed upstream's name in the menu bar."
+      "why": "The native menus take their labels from per-locale tables that spell the app's name inside them (\"About OpenChamber\", \"Über OpenChamber\", the application menu title and so on, in every language), so a product with its own name showed upstream's name in the menu bar."
     },
     {
       "hook": "updater",
@@ -1257,6 +1257,12 @@
     {
       "hook": "cli-trust-error",
       "why": "Nested worktrees may inherit a different executable configuration and require explicit folder trust. Preserve the refusal body and directory through SDK transport wrapping and default selection, so session create explains the safety requirement instead of a bare 403."
+    }
+  ],
+  "README.md": [
+    {
+      "hook": "install-docs",
+      "why": "The repository's front page tells the team how to install MittrCraft from this repository's GitHub Releases, ahead of upstream's OpenChamber quick start."
     }
   ]
 }
