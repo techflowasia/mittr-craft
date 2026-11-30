@@ -575,15 +575,24 @@ test('profiles and removeHost answer through the driver and the approvals', asyn
 });
 
 test('the tool description says never to type a password', () => {
-  const verbatim = "Use a Chrome session that starts from the user's own Chrome profile, for sites the user is already signed in to in Chrome (Plane, Jira, internal tools) and for web work that should not take over MittrCraft's browser panel. To look at the app being built, use openchamber_web instead. Use one action per call: chrome.open a page, then either chrome.do with the goal to let MittrCraft work through the page step by step on its own (fastest for filling forms and clicking through flows), or chrome.snapshot to get refs and act on them yourself. If chrome.do stops to ask, ask the user; do not guess. The first time you open a site the user is asked whether you may use their sign-in there. If a page asks you to sign in, stop and tell the user which site — never type a password or fill a sign-in form.";
+  const verbatim = "Use a Chrome session from the user's own Chrome profile only for tasks that need a real logged-in browser page or the user asked for the browser. For reading public pages and checking a local server, use fetch, curl or the web tools instead. To look at the app being built, use openchamber_web instead. Use one action per call: chrome.open a page, then either chrome.do with the goal to let MittrCraft work through the page step by step on its own (fastest for filling forms and clicking through flows), or chrome.snapshot to get refs and act on them yourself. If chrome.do stops to ask, ask the user; do not guess. The first time you open a site the user is asked whether you may use their sign-in there. If a page asks you to sign in, stop and tell the user which site — never type a password or fill a sign-in form.";
   assert.equal(chromeToolDescription({ webTool: true, doTask: true }), verbatim);
   for (const options of [{}, { webTool: true }, { doTask: true }]) {
     assert.ok(chromeToolDescription(options).endsWith('If a page asks you to sign in, stop and tell the user which site — never type a password or fill a sign-in form.'), JSON.stringify(options));
   }
 });
 
+test('all Chrome description variants restrict browser use and offer public-page alternatives', () => {
+  for (const options of [{}, { webTool: true }, { doTask: true }, { webTool: true, doTask: true }]) {
+    const text = chromeToolDescription(options);
+    assert.match(text, /only for tasks that need a real logged-in browser page or the user asked for the browser/);
+    assert.match(text, /public pages and checking a local server, use fetch, curl or the web tools instead/);
+    assert.doesNotMatch(text, /web work that should not take over/);
+  }
+});
+
 test('the description names chrome.do only once it exists, and openchamber_web only while that tool is on', () => {
-  assert.equal(chromeToolDescription(), "Use a Chrome session that starts from the user's own Chrome profile, for sites the user is already signed in to in Chrome (Plane, Jira, internal tools) and for web work that should not take over MittrCraft's browser panel. Use one action per call: chrome.open a page, then chrome.snapshot to get refs and act on them yourself. The first time you open a site the user is asked whether you may use their sign-in there. If a page asks you to sign in, stop and tell the user which site — never type a password or fill a sign-in form.");
+  assert.equal(chromeToolDescription(), "Use a Chrome session from the user's own Chrome profile only for tasks that need a real logged-in browser page or the user asked for the browser. For reading public pages and checking a local server, use fetch, curl or the web tools instead. Use one action per call: chrome.open a page, then chrome.snapshot to get refs and act on them yourself. The first time you open a site the user is asked whether you may use their sign-in there. If a page asks you to sign in, stop and tell the user which site — never type a password or fill a sign-in form.");
   assert.match(chromeToolDescription({ webTool: true }), /To look at the app being built, use openchamber_web instead\./);
   assert.doesNotMatch(chromeToolDescription({ webTool: true }), /chrome\.do/);
   assert.doesNotMatch(chromeToolDescription({ doTask: true }), /openchamber_web/);

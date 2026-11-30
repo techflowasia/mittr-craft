@@ -31,7 +31,7 @@ test('the older interactive opening line becomes MittrCraft and paths stay as th
   hooks.get('context')(o);
   assert.ok(o.system[0].text.startsWith('You are MittrCraft, an interactive tool'), o.system[0].text);
   assert.ok(o.system[0].text.includes('.opencode/agents'));
-  assert.equal(o.system.length, 3);
+  assert.equal(o.system.length, 4);
   assert.ok(o.system[1].text.includes('answer MittrCraft'));
   assert.ok(o.system[2].text.startsWith('Task completion:'));
 });
@@ -71,7 +71,7 @@ test('every system part loses the engine introduction, and none still introduces
   hooks.get('compaction')(o);
   const sent = o.system.map((part) => part.text).join('\n');
   assert.doesNotMatch(sent, /You are (an AI agent running in )?open ?code/i);
-  assert.equal(o.system.at(-1).text, identityLine('MittrCraft'));
+  assert.ok(o.system.some((part) => part.text === identityLine('MittrCraft')));
   assert.equal(o.system[3].text, 'Project rules.');
 });
 
@@ -109,6 +109,29 @@ test('a product name with replacement patterns is written literally', async () =
 
 test('the source needs a product name', () => {
   assert.throws(() => identityPluginSource({ productName: '' }), /productName/);
+});
+
+test('execution prompts narrow browser use and decide implementation choices', async () => {
+  const { hooks } = await loadPlugin();
+  const o = { system: [] };
+  hooks.get('context')(o);
+  const text = o.system.map((part) => part.text).join('\n');
+  assert.match(text, /real logged-in browser page or the user asked for the browser/);
+  assert.match(text, /public pages and checking a local server, use fetch, curl or the web tools instead/);
+  assert.match(text, /do not stop to ask about implementation choices you can decide from the objective; decide, note it, continue/);
+});
+
+test('compaction preserves loaded skills, read files and current step exactly once', async () => {
+  const { hooks } = await loadPlugin();
+  const o = { system: [] };
+  hooks.get('compaction')(o);
+  hooks.get('compaction')(o);
+  const notes = o.system.filter((part) => part.text.startsWith('Compaction continuity:'));
+  assert.equal(notes.length, 1);
+  assert.match(notes[0].text, /skills already loaded \(names\)/);
+  assert.match(notes[0].text, /files already read with their purpose/);
+  assert.match(notes[0].text, /current step/);
+  assert.match(notes[0].text, /must not reload those skills unless.*section.*not seen/);
 });
 
 test('a sentence quoted inside a part is left alone; only an opening one is rewritten', async () => {
