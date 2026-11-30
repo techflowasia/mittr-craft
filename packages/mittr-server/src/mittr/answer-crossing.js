@@ -62,7 +62,9 @@ const readFrames = (bytes) => {
 const timeAt = (answer, offset) => (answer.marks.find((mark) => mark.end > offset) ?? answer.marks.at(-1))?.at ?? Infinity;
 
 const receivedRun = (answer, other) => {
-  for (let start = 0; start + OPENING_CHARS <= answer.text.length; start += WINDOW_STEP) {
+  const first = sharesRun(answer, other);
+  if (first === -1) return null;
+  for (let start = first; start + OPENING_CHARS <= answer.text.length; start += WINDOW_STEP) {
     const window = answer.text.slice(start, start + OPENING_CHARS);
     const found = other.text.indexOf(window);
     if (found === -1) continue;
