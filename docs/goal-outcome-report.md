@@ -18,6 +18,7 @@ Deferral reports in English or Thai force up to three continuations per goal, th
 
 - Complete Mittr server suite, concurrency 2 and 120-second per-test bound: **1,971 passed**, no failures or skips.
 - Focused goal, send-route and plugin suites: **293 passed** across 11 files; guard suite: **71 passed**.
+- Final fresh rerun: complete Mittr server **1,971 passed**, guard **71 passed**, goal/plugin subset **184 passed** across 10 files, root type-check, web lint and repository Oxlint for Mittr server passed. The Mittr server package has no separate lint script.
 - Brand generator tests: **4 passed**; hook/neutral/brand scanner/web-brand checker tests: **39 passed**.
 - Root type-check: **4,927 files across 7 projects**, plus web-server and Electron checks, passed. Final web server type-check and both touched-package lints passed.
 - Web and server builds passed. Built plugin-to-review integration preserved the forced-continuation flag and note.
