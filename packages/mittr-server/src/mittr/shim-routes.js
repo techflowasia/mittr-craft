@@ -257,6 +257,8 @@ export function registerMittrShim(app, {
       }
     };
     const sessionId = sessionIdOf(req.headers);
+    const duplicate = answerCrossing.observeMessage(sessionId, req.body.messages);
+    if (duplicate) logger.warn(`[mittr] duplicate user message: session=${duplicate.sessionId} from=${duplicate.from}`);
     const requestedModel = requestedModelOf(req.body);
     const model = JSON.stringify(requestedModel);
     let limit = silenceLimit(upstreamTimeoutMs);
@@ -310,7 +312,7 @@ export function registerMittrShim(app, {
       if (!check) return false;
       const crossed = check.observeAnswer(answer) === 'crossed';
       check.close();
-      if (crossed) logger.warn(`[mittr] the answer for session ${sessionId} opened with another session's answer; ${attempt + 1 < CROSSED_ASKS ? 'asking Mittr again' : 'withheld'}`);
+      if (crossed) logger.warn(`[mittr] the answer for session ${sessionId} overlaps another session ${check.from()}; ${attempt + 1 < CROSSED_ASKS ? 'asking Mittr again' : 'withheld'}`);
       return crossed;
     };
 
@@ -418,9 +420,17 @@ export function registerMittrShim(app, {
       const quotaFrames = createQuotaStreamRewriter();
       const check = answerCrossing.open(sessionId);
       let held = [];
+      let delivered = false;
       const pass = async (bytes) => {
         const state = check ? check.observe(bytes) : 'clean';
-        if (state === 'crossed') return 'crossed';
+        if (state === 'crossed') {
+          logger.warn(`[mittr] answer overlap: session=${sessionId} from=${check.from()}`);
+          if (delivered) {
+            metadata.fail('crossed');
+            res.end(CROSSED_END);
+          }
+          return 'crossed';
+        }
         if (state === 'pending') {
           held.push(Buffer.from(bytes));
           return state;
@@ -428,6 +438,7 @@ export function registerMittrShim(app, {
         const out = held.length > 0 ? Buffer.concat([...held, Buffer.from(bytes)]) : bytes;
         held = [];
         await send(out);
+        delivered ||= out.length > 0;
         return state;
       };
       const flushHeld = async () => {
@@ -445,7 +456,7 @@ export function registerMittrShim(app, {
           const lengthLimit = refusal === null ? endAtLengthLimit(bytes) : null;
           if (await pass(refusal ?? lengthLimit ?? bytes) === 'crossed') {
             check.close();
-            return 'crossed';
+            return delivered ? 'ended' : 'crossed';
           }
           if (engineGone) {
             check?.close();
@@ -479,7 +490,7 @@ export function registerMittrShim(app, {
           const lengthLimit = refusal === null ? endAtLengthLimit(rest) : null;
           if (await pass(refusal ?? lengthLimit ?? rest) === 'crossed') {
             check.close();
-            return 'crossed';
+            return delivered ? 'ended' : 'crossed';
           }
           await flushHeld();
           if (engineGone) {

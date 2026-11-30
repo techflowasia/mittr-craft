@@ -93,6 +93,60 @@ const unavailable = (code, message) => ({ error: { type: 'mittr_unavailable', co
 
 const readAll = async (response) => Buffer.from(await response.arrayBuffer()).toString('utf8');
 
+test('duplicate incoming messages log both sessions without prompt text or blocking', async (t) => {
+  const upstream = await platform(t, answerStream([frame({ content: 'Done.' }), DONE]));
+  const logger = recordingLogger();
+  const { request } = await shim(t, { upstreamV1: upstream.v1, logger });
+  const body = { ...REQUEST, messages: [{ role: 'user', content: 'Private objective' }] };
+  for (const sessionId of ['ses_a', 'ses_b']) {
+    assert.equal((await request('/chat/completions', { body, headers: { 'x-opencode-session-id': sessionId } })).status, 200);
+  }
+  assert.ok(logger.lines.warn.some((line) => /duplicate user message/.test(line) && line.includes('ses_a') && line.includes('ses_b')));
+  assert.ok(logger.lines.warn.every((line) => !line.includes('Private objective')));
+});
+
+test('late streamed overlap logs both sessions and errors without retrying delivered text', async (t) => {
+  const shared = 'This objective belongs only to the source session and must never appear in the unrelated destination session.';
+  let calls = 0;
+  const upstream = await platform(t, async (_req, res) => {
+    calls += 1;
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    if (calls === 1) return res.end(frame({ content: shared }) + DONE);
+    res.write(frame({ content: 'A different opening for this session. ' }));
+    await pause(30);
+    res.end(frame({ content: shared }) + DONE);
+  });
+  const logger = recordingLogger();
+  const { request } = await shim(t, { upstreamV1: upstream.v1, logger });
+  await readAll(await request('/chat/completions', { headers: { 'x-opencode-session-id': 'ses_a' } }));
+  const text = await readAll(await request('/chat/completions', { headers: { 'x-opencode-session-id': 'ses_b' } }));
+  assert.match(text, /A different opening/);
+  assert.match(text, /answer_crossed_sessions/);
+  assert.doesNotMatch(text, /This objective belongs/);
+  assert.equal(calls, 2);
+  assert.ok(logger.lines.warn.some((line) => line.includes('answer overlap') && line.includes('ses_a') && line.includes('ses_b')));
+});
+
+test('interior overlap in a complete answer retries and logs both sessions', async (t) => {
+  const shared = 'The source-only objective is to inspect the deployment configuration and repair its isolated startup environment.';
+  let calls = 0;
+  const upstream = await platform(t, (_req, res) => {
+    calls += 1;
+    const content = calls === 1 ? shared : calls === 2 ? `Different introduction. ${shared} Unrelated ending.` : 'A fresh answer for the destination.';
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ choices: [{ message: { content } }] }));
+  });
+  const logger = recordingLogger();
+  const { request } = await shim(t, { upstreamV1: upstream.v1, logger });
+  const body = { ...REQUEST, stream: false };
+  await readAll(await request('/chat/completions', { body, headers: { 'x-opencode-session-id': 'ses_a' } }));
+  const text = await readAll(await request('/chat/completions', { body, headers: { 'x-opencode-session-id': 'ses_b' } }));
+  assert.match(text, /fresh answer/);
+  assert.doesNotMatch(text, /source-only/);
+  assert.equal(calls, 3);
+  assert.ok(logger.lines.warn.some((line) => line.includes('overlaps another session') && line.includes('ses_a') && line.includes('ses_b')));
+});
+
 test('forwards with the account token and streams chunks as they arrive', async (t) => {
   const firstReceived = deferred();
   let secondSentAt = 0;

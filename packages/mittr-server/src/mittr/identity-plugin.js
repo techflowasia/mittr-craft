@@ -48,6 +48,8 @@ export const identityPluginSource = ({ productName }) => {
   const rewrites = introductions(productName).map(({ from, to }) => [openingPattern(from), to]);
   return `const IDENTITY = ${JSON.stringify(identityLine(productName))}
 const REWRITES = ${JSON.stringify(rewrites)}.map(([pattern, text]) => [new RegExp(pattern), text])
+const BROWSER = 'Use Chrome only for tasks that need a real logged-in browser page or the user asked for the browser; for reading public pages and checking a local server, use fetch, curl or the web tools instead.'
+const CONTINUITY = 'Compaction continuity: Keep a short list of skills already loaded (names), files already read with their purpose, and the current step. After compaction, you must not reload those skills unless you need a section you have not seen; reuse the file notes instead of rereading unchanged files.'
 const COMPLETION = 'Task completion: For an approved execution request, continue with the next authorized action while work remains. Use progress messages for updates, not a final answer that merely lists next steps. End execution only when the requested work is complete, the user stops it, or a concrete blocker requires user input or permission. Investigate recoverable obstacles with available tools before declaring a blocker. Respect scope, safety, cost constraints and stop requests; do not replace required approval with autonomous continuation. Report verified results and unfinished items honestly; do not promise background work unless a real background operation is running. This instruction does not authorize automatic retries or unlimited continuation.'
 
 const introduce = (o) => {
@@ -65,8 +67,9 @@ export default {
   setup: async (ctx) => {
     for (const hook of ${JSON.stringify(HOOKS)}) await ctx.session.hook(hook, (o) => {
       introduce(o)
-      if (hook !== 'compaction' && Array.isArray(o.system) && !o.system.some((part) => part && part.text === COMPLETION)) {
-        o.system.push({ type: 'text', text: COMPLETION })
+      const instructions = hook === 'compaction' ? [CONTINUITY] : [COMPLETION + ' For approved execution, do not stop to ask about implementation choices you can decide from the objective; decide, note it, continue.', BROWSER]
+      for (const text of instructions) {
+        if (Array.isArray(o.system) && !o.system.some((part) => part && part.text === text)) o.system.push({ type: 'text', text })
       }
     })
   },
