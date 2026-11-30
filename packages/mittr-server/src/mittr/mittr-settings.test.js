@@ -16,7 +16,7 @@ const settingsFile = (dataDir) => path.join(dataDir, 'mittr-settings.json');
 const DEFAULT_TOOLS = { computer: true, chrome: true, chromeProfile: null, chromeHeaded: true, chromeApprovedHosts: [], widgets: true };
 const DEFAULT_VOICE = { stepCap: 8, replyMaxChars: 8000 };
 const DEFAULT_GOAL = { stallMinutes: 30 };
-const stored = (showOtherProviders, tools = DEFAULT_TOOLS, voice = DEFAULT_VOICE, suggestionStyle = 'next-step', sidebarSide = 'left', goal = DEFAULT_GOAL) => ({ showOtherProviders, tools, voice, suggestionStyle, sidebarSide, goal });
+const stored = (showOtherProviders, tools = DEFAULT_TOOLS, voice = DEFAULT_VOICE, suggestionStyle = 'next-step', sidebarSide = 'left', goal = DEFAULT_GOAL) => ({ showOtherProviders, tools, voice, suggestionStyle, sidebarSide, goal, sessionAlerts: { webhookUrl: '', events: { 'session.idle': true, 'form.created': true, 'permission.asked': true, 'goal.blocked': true, 'goal.completed': true } } });
 
 test('missing settings read as switch OFF, with no warning', async (t) => {
   const dataDir = tempDataDir(t);

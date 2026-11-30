@@ -4,6 +4,26 @@ import path from 'node:path';
 
 import { writePrivateAtomic } from './private-file.js';
 import { isPlainObject } from './values.js';
+import { defaultSessionAlerts, SESSION_EVENT_NAMES } from './session-events.js';
+
+const alertsOf = (stored) => {
+  const defaults = defaultSessionAlerts();
+  const alerts = isPlainObject(stored) ? stored : {};
+  return { webhookUrl: typeof alerts.webhookUrl === 'string' ? alerts.webhookUrl : '', events: Object.fromEntries(SESSION_EVENT_NAMES.map((name) => [name, typeof alerts.events?.[name] === 'boolean' ? alerts.events[name] : defaults.events[name]])) };
+};
+
+const checkAlertsPatch = (patch) => {
+  if (!isPlainObject(patch) || Object.keys(patch).some((key) => !['webhookUrl', 'events'].includes(key))) throw new TypeError('Invalid session alert settings');
+  if (Object.hasOwn(patch, 'webhookUrl')) {
+    if (typeof patch.webhookUrl !== 'string') throw new TypeError('Invalid webhook URL');
+    if (patch.webhookUrl) {
+      let url;
+      try { url = new URL(patch.webhookUrl); } catch { throw new TypeError('Invalid webhook URL'); }
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.hash) throw new TypeError('Invalid webhook URL');
+    }
+  }
+  if (Object.hasOwn(patch, 'events') && (!isPlainObject(patch.events) || Object.entries(patch.events).some(([key, value]) => !SESSION_EVENT_NAMES.includes(key) || typeof value !== 'boolean'))) throw new TypeError('Invalid session alert events');
+};
 
 const SETTINGS_FILE = 'mittr-settings.json';
 const UPSTREAM_SETTINGS_FILE = 'settings.json';
@@ -125,6 +145,7 @@ const settingsOf = (stored) => ({
   suggestionStyle: suggestionStyleOf(stored.suggestionStyle),
   sidebarSide: sidebarSideOf(stored.sidebarSide),
   goal: goalOf(stored.goal),
+  sessionAlerts: alertsOf(stored.sessionAlerts),
 });
 
 const checkToolPatch = (patch) => {
@@ -149,13 +170,14 @@ const checkGoalPatch = (patch) => {
 };
 
 const checkPatch = (patch) => {
-  if (!isPlainObject(patch) || !['showOtherProviders', 'tools', 'voice', 'suggestionStyle', 'sidebarSide', 'goal'].some((key) => Object.hasOwn(patch, key))) {
+  if (!isPlainObject(patch) || !['showOtherProviders', 'tools', 'voice', 'suggestionStyle', 'sidebarSide', 'goal', 'sessionAlerts'].some((key) => Object.hasOwn(patch, key))) {
     throw new TypeError(`${INVALID_SWITCH}, or tools must be given`);
   }
   if (Object.hasOwn(patch, 'showOtherProviders') && !isBoolean(patch.showOtherProviders)) throw new TypeError(INVALID_SWITCH);
   if (Object.hasOwn(patch, 'tools')) checkToolPatch(patch.tools);
   if (Object.hasOwn(patch, 'voice')) checkVoicePatch(patch.voice);
   if (Object.hasOwn(patch, 'goal')) checkGoalPatch(patch.goal);
+  if (Object.hasOwn(patch, 'sessionAlerts')) checkAlertsPatch(patch.sessionAlerts);
   if (Object.hasOwn(patch, 'suggestionStyle') && !isSuggestionStyle(patch.suggestionStyle)) throw new TypeError(INVALID_SUGGESTION_STYLE);
   if (Object.hasOwn(patch, 'sidebarSide') && !isSidebarSide(patch.sidebarSide)) throw new TypeError(INVALID_SIDEBAR_SIDE);
 };
@@ -168,6 +190,7 @@ const storedFieldsOf = (stored) => {
   if (Object.hasOwn(stored, 'suggestionStyle')) fields.suggestionStyle = suggestionStyleOf(stored.suggestionStyle);
   if (Object.hasOwn(stored, 'sidebarSide')) fields.sidebarSide = sidebarSideOf(stored.sidebarSide);
   if (Object.hasOwn(stored, 'goal')) fields.goal = goalOf(stored.goal);
+  if (Object.hasOwn(stored, 'sessionAlerts')) fields.sessionAlerts = alertsOf(stored.sessionAlerts);
   if (stored.dictationCarried === true) fields.dictationCarried = true;
   return fields;
 };
@@ -186,7 +209,7 @@ const storedFieldsOf = (stored) => {
  * over the old one, so a reader never sees half a file. A damaged file is
  * replaced.
  */
-export function createMittrSettings({ dataDir, logger = console }) {
+export function createMittrSettings({ dataDir, logger = console, encrypt, decrypt }) {
   const filePath = path.join(dataDir, SETTINGS_FILE);
   let warned = false;
 
@@ -227,6 +250,10 @@ export function createMittrSettings({ dataDir, logger = console }) {
     if (Object.hasOwn(patch, 'suggestionStyle')) next.suggestionStyle = patch.suggestionStyle;
     if (Object.hasOwn(patch, 'sidebarSide')) next.sidebarSide = patch.sidebarSide;
     if (Object.hasOwn(patch, 'goal')) next.goal = goalOf({ ...goalOf(next.goal), ...patch.goal });
+    if (Object.hasOwn(patch, 'sessionAlerts')) {
+      const previous = alertsOf(next.sessionAlerts);
+      next.sessionAlerts = alertsOf({ ...previous, ...patch.sessionAlerts, events: { ...previous.events, ...patch.sessionAlerts.events } });
+    }
     await write(next);
     return settingsOf(next);
   });
@@ -274,5 +301,20 @@ export function createMittrSettings({ dataDir, logger = console }) {
     await write({ ...storedFieldsOf(await readStored()), dictationCarried: true });
   });
 
-  return { read, update, carryParkedToolSettings, carryParkedVoiceSettings, dictationCarryPending, markDictationCarried };
+  const secretPath = path.join(dataDir, 'session-alert-secret');
+  const readSessionAlertSecret = async () => {
+    let sealed;
+    try { sealed = await fs.readFile(secretPath); } catch (error) { if (error.code === 'ENOENT') return ''; throw error; }
+    if (!decrypt) throw new Error('Secret store unavailable');
+    return decrypt(sealed);
+  };
+  const writeSessionAlertSecret = (secret) => queued(async () => {
+    if (typeof secret !== 'string' || secret.length > 8192) throw new TypeError('Invalid session alert secret');
+    if (!secret) { await fs.unlink(secretPath).catch((error) => { if (error.code !== 'ENOENT') throw error; }); return; }
+    if (!encrypt) throw new Error('Secret store unavailable');
+    const sealed = encrypt(secret);
+    await fs.mkdir(dataDir, { recursive: true });
+    writePrivateAtomic(secretPath, sealed);
+  });
+  return { read, update, readSessionAlertSecret, writeSessionAlertSecret, carryParkedToolSettings, carryParkedVoiceSettings, dictationCarryPending, markDictationCarried };
 }

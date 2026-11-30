@@ -23,6 +23,8 @@ import { registerMittrIntegrationsRoutes } from './integrations-routes.js';
 import { mintLocalToken } from './local-token.js';
 import { catalogMcpServers, heldMcpNames, mcpFragment, sweepLegacyUserMcp } from './mcp-fragment.js';
 import { createMittrSettings } from './mittr-settings.js';
+import { createSessionEvents } from './session-events.js';
+import { registerSessionAlertRoutes } from './session-alert-routes.js';
 import { createModelRefusalHandler, createThrottle } from './model-refusal.js';
 import { MITTR_PROVIDER_ID, policiesFragment, syncUserConfigLock } from './policies.js';
 import { setupMittrProjectFolders } from './project-folder.js';
@@ -440,7 +442,20 @@ export function setupMittr(context, {
     },
   }) ?? null;
 
-  const mittrSettings = createMittrSettings({ dataDir, logger });
+  const mittrSettings = createMittrSettings({ dataDir, logger, encrypt, decrypt });
+  const sessionAlerts = createSessionEvents({
+    readSettings: async () => (await mittrSettings.read()).sessionAlerts,
+    readSecret: mittrSettings.readSessionAlertSecret,
+    events,
+    resolveSession: async (sessionId, directory) => {
+      const response = await fetchImpl(opencode.url(`/api/session/${encodeURIComponent(sessionId)}`), { headers: opencode.authHeaders(), signal: AbortSignal.timeout(5000) });
+      if (!response.ok) return { directory };
+      const session = await response.json();
+      return { title: session.title, directory: session.location?.directory || session.directory || directory };
+    },
+    logger,
+  });
+  registerSessionAlertRoutes(app, { express, host, requestScope, mittrSettings, alerts: sessionAlerts, dataDir, logger });
   const tools = setupMittrTools(context, {
     registry,
     mittrSettings,
@@ -756,6 +771,7 @@ export function setupMittr(context, {
     applyModels,
     dispose: async () => {
       disposed = true;
+      sessionAlerts.dispose();
       clearTimeout(credentialRetry);
       credentialRetry = null;
       clearTimeout(correction);
