@@ -17,11 +17,14 @@ import { createEnablementStore } from './enablement.js';
 import { engineEnvFragment, engineEnvPluginDir, materializeEngineEnvPlugin } from './engine-env-plugin.js';
 import { engineLeftOutFragment } from './engine-left-out.js';
 import { ensureMittrCredential, forgetMittrCredential } from './engine-credential.js';
+import { registerGoalSettingsRoutes } from './goal-settings-routes.js';
 import { identityFragment, identityPluginDir, materializeIdentityPlugin } from './identity.js';
 import { registerMittrIntegrationsRoutes } from './integrations-routes.js';
 import { mintLocalToken } from './local-token.js';
 import { catalogMcpServers, heldMcpNames, mcpFragment, sweepLegacyUserMcp } from './mcp-fragment.js';
 import { createMittrSettings } from './mittr-settings.js';
+import { createSessionEvents } from './session-events.js';
+import { registerSessionAlertRoutes } from './session-alert-routes.js';
 import { createModelRefusalHandler, createThrottle } from './model-refusal.js';
 import { MITTR_PROVIDER_ID, policiesFragment, syncUserConfigLock } from './policies.js';
 import { setupMittrProjectFolders } from './project-folder.js';
@@ -31,6 +34,7 @@ import { mittrQuotaProvider } from './quota-provider.js';
 import { registerMittrQuotaRoutes } from './quota-routes.js';
 import { createMittrQuotaService } from './quota-service.js';
 import { chooseSecretStore } from './secret-store.js';
+import { createAnswerCrossing } from './answer-crossing.js';
 import { registerMittrShim } from './shim-routes.js';
 import { deepLinkScheme } from './sign-in.js';
 import { reconcileSkills, skillIdOf } from './skill-reconciler.js';
@@ -361,7 +365,9 @@ export function setupMittr(context, {
 
   // A new key every run: one that leaked from an earlier run opens nothing.
   const localToken = mintShimKey();
+  const answerCrossing = createAnswerCrossing();
   shim = registerMittrShim(app, {
+    answerCrossing,
     upstreamV1: broker.upstreamV1,
     localToken,
     ensureFreshSession,
@@ -436,7 +442,20 @@ export function setupMittr(context, {
     },
   }) ?? null;
 
-  const mittrSettings = createMittrSettings({ dataDir, logger });
+  const mittrSettings = createMittrSettings({ dataDir, logger, encrypt, decrypt });
+  const sessionAlerts = createSessionEvents({
+    readSettings: async () => (await mittrSettings.read()).sessionAlerts,
+    readSecret: mittrSettings.readSessionAlertSecret,
+    events,
+    resolveSession: async (sessionId, directory) => {
+      const response = await fetchImpl(opencode.url(`/api/session/${encodeURIComponent(sessionId)}`), { headers: opencode.authHeaders(), signal: AbortSignal.timeout(5000) });
+      if (!response.ok) return { directory };
+      const session = await response.json();
+      return { title: session.title, directory: session.location?.directory || session.directory || directory };
+    },
+    logger,
+  });
+  registerSessionAlertRoutes(app, { express, host, requestScope, mittrSettings, alerts: sessionAlerts, dataDir, logger });
   const tools = setupMittrTools(context, {
     registry,
     mittrSettings,
@@ -699,6 +718,7 @@ export function setupMittr(context, {
   void suggestionStyle.load(() => mittrSettings.read());
   registerChatSettingsRoutes(app, { express, host, requestScope, mittrSettings, suggestionStyle, logger });
   registerAppearanceSettingsRoutes(app, { express, host, requestScope, mittrSettings, logger });
+  registerGoalSettingsRoutes(app, { express, host, requestScope, mittrSettings, logger });
 
   // Sets the engine's models; a failure is logged and waits for the next
   // sync or start, never thrown into a route or the server.
@@ -746,9 +766,12 @@ export function setupMittr(context, {
     widgets,
     managedConfig,
     neverAutoAnswer: tools.neverAutoAnswer,
+    goalStallMinutes: async () => (await mittrSettings.read()).goal.stallMinutes,
+    takeCrossings: answerCrossing.takeCrossings,
     applyModels,
     dispose: async () => {
       disposed = true;
+      sessionAlerts.dispose();
       clearTimeout(credentialRetry);
       credentialRetry = null;
       clearTimeout(correction);

@@ -1,5 +1,5 @@
 diff --git a/packages/web/server/runtime.ts b/packages/web/server/runtime.ts
-index f1cf6fb30..680b1d75d 100644
+index f1cf6fb30..9cecc9a61 100644
 --- a/packages/web/server/runtime.ts
 +++ b/packages/web/server/runtime.ts
 @@ -13,7 +13,7 @@ import { fileURLToPath } from 'url';
@@ -398,7 +398,7 @@ index f1cf6fb30..680b1d75d 100644
          cwd: os.homedir(),
        });
        // external: https://learn.microsoft.com/en-us/windows/win32/fileio/creating-and-opening-files Windows cannot replace the running executable; the managed process stops during installation.
-@@ -3058,6 +3176,82 @@ async function main(options: WebUiServerOptions = {}) {
+@@ -3058,6 +3176,83 @@ async function main(options: WebUiServerOptions = {}) {
    });
    void extensionServiceLifetime.reconcile();
  
@@ -419,6 +419,7 @@ index f1cf6fb30..680b1d75d 100644
 +      events: {
 +        broadcast: (type: string, payload: JsonValue) => broadcastOpenChamberUiEvent({ type, properties: payload }),
 +        subscribe: (listener: Parameters<typeof globalMessageStreamHub.subscribeEvent>[0]) => globalMessageStreamHub.subscribeEvent(listener),
++        subscribeUi: broadcastOpenChamberUiEvent.subscribe,
 +      },
 +      opencode: {
 +        url: (route = '/') => buildOpenCodeUrl(route),

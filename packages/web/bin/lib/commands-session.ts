@@ -4,7 +4,7 @@ import { parseGoalTokenBudget } from './cli-goal.js';
 import { requestControlAction } from './cli-control.js';
 import { asNonEmptyString } from '../../server/lib/shared/object-guards.js';
 import type { CliOptions } from './cli-args.js';
-import type { ControlInput } from '../../server/lib/openchamber-control/contracts.js';
+import type { ControlInput, PendingSessionRequest } from '../../server/lib/openchamber-control/contracts.js';
 import type { TextMessage } from '../../server/lib/openchamber-control/service.js';
 import {
   intro as clackIntro,
@@ -80,12 +80,11 @@ const normalizeLimit = (value: number | null | undefined, fallback = 10) => {
 const assertSessionTarget = (options: Partial<CliOptions> = {}) => {
   const sessionId = asNonEmptyString(options.session);
   const directory = asNonEmptyString(options.directory);
-  if (!sessionId) {
-    throw new TunnelCliError('Missing required --session.', EXIT_CODE.USAGE_ERROR);
+  const missing = [!sessionId && '--session', !directory && '--dir'].filter(Boolean);
+  if (missing.length) {
+    throw new TunnelCliError(`Missing required ${missing.join(', ')}.`, EXIT_CODE.USAGE_ERROR);
   }
-  if (!directory) {
-    throw new TunnelCliError('Missing required --dir.', EXIT_CODE.USAGE_ERROR);
-  }
+  if (!sessionId || !directory) throw new Error('Missing session target');
   return { sessionId, directory };
 };
 
@@ -205,8 +204,16 @@ const reportWaitingForUser = (options: Partial<CliOptions>, sessionStatus: { typ
   if (!isJsonMode(options)) process.stderr.write('Session is waiting for the user and has not finished.\n');
 };
 
+const formatPendingRequest = (item: PendingSessionRequest) => `${item.kind} ${item.id}: ${item.question || item.title}`;
+const SESSION_WAIT_EXIT = { idle: 0, form: 10, permission: 11, page: 12, timeout: 13 };
+
+const parseAnswerValue = (value: string) => {
+  try { return JSON.parse(value); } catch { return value; }
+};
+
 async function sessionCommand(options: Partial<CliOptions> = {}, action: string | null = 'help') {
   if (action === 'help') {
+    process.stdout.write(`SESSION INPUT AND WAIT COMMANDS:\n  mittrcraft session pending --session <id> --dir <path>\n  mittrcraft session answer --session <id> --dir <path> --form <id> --value <value>\n  mittrcraft session permit --session <id> --dir <path> --permission <id> --decision allow|reject [--message <text>]\n  mittrcraft session wait --session <id> --dir <path> [--timeout <seconds>]\n\n  --value accepts plain text or JSON; multi-field forms require a JSON object keyed by field.\n  allow approves this request once, not permanently.\n  wait exits: 0 idle, 10 form, 11 permission, 12 page, 13 timeout. Other errors keep their usual exit codes.\n  --json includes pending ids, question text, titles and form fields.\n\n`);
     process.stdout.write(`OpenChamber Session Commands\n\nUSAGE:\n  openchamber session list [--dir <path>] [--limit <count>] [--with-status] [OPTIONS]\n  openchamber session create --dir <path> [--title <title>] [--wait] [OPTIONS]\n  openchamber session create --project <projectId> [--title <title>] [--wait] [OPTIONS]\n  openchamber session send --session <id> --dir <path> --prompt <text> [--wait] [OPTIONS]\n  openchamber session fork --session <id> --dir <path> --prompt <text> [--message <id>] [--wait] [OPTIONS]\n  openchamber session status --session <id> --dir <path> [OPTIONS]\n  openchamber session messages --session <id> --dir <path> [--wait] [OPTIONS]\n\nLIST OPTIONS:\n  --dir <path>            Filter sessions by directory\n  --limit <count>         Maximum sessions to show (default: 10)\n  --all                   Include archived sessions\n  --with-status           Include idle/busy/waiting status\n\nACTION OPTIONS:\n  --session <id>          Source or target session id\n  --dir <path>            Authoritative session directory\n  --prompt <text>         Prompt to send to the session\n  --message <id>          Fork from this message (fork only; default: latest)\n  --model <provider/model>  Model for the prompt (defaults to configured selection)\n  --agent <id>            Agent for the prompt (defaults to configured selection)\n  --variant <id>          Model variant for the prompt\n  --goal                  Run the prompt as a new goal\n  --goal-token-budget <n> Goal token budget (1000-100000000; requires --goal)\n  --wait                  Wait for the session to become idle; exits non-zero if it waits for the user\n  --last-assistant        Include the last assistant text after waiting\n  --timeout <seconds>     Wait timeout in seconds (default: 600, max: 86400)\n\nCREATE OPTIONS:\n  --worktree <name>       Create a git worktree before creating the session\n  --branch <name>         Branch name for --worktree\n  --start-ref, --base <ref>  Start ref for --worktree\n  --upstream              Set upstream for the worktree branch\n  --no-upstream           Do not set upstream for the worktree branch\n  --name <title>          Alias for --title\n\nSTATUS/MESSAGES OPTIONS:\n  --last                  Return only the latest text-bearing message\n  --last-assistant        Shorthand for --last --role assistant\n  --limit <count>         Maximum text messages to return (default: 10)\n  --all                   Return all text-bearing messages\n  --role <role>           Filter messages: all, user, assistant\n\nOUTPUT OPTIONS:\n  -p, --port <port>       OpenChamber server port\n  --json                  Output machine-readable JSON\n  -q, --quiet             Print compact output\n`);
     return;
   }
@@ -231,6 +238,60 @@ async function sessionCommand(options: Partial<CliOptions> = {}, action: string 
     return;
   }
 
+  if (action === 'pending' || action === 'answer' || action === 'permit' || action === 'wait') {
+    const { sessionId, directory } = assertSessionTarget(options);
+    let input: ControlInput = { sessionId, directory };
+    if (action === 'answer') {
+      if (!asNonEmptyString(options.form)) throw new TunnelCliError('Missing required --form.', EXIT_CODE.USAGE_ERROR);
+      if (options.value === undefined) throw new TunnelCliError('Missing required --value.', EXIT_CODE.USAGE_ERROR);
+      input.formId = options.form;
+      input = { ...input, value: parseAnswerValue(options.value) };
+    }
+    if (action === 'permit') {
+      if (!asNonEmptyString(options.permission)) throw new TunnelCliError('Missing required --permission.', EXIT_CODE.USAGE_ERROR);
+      if (options.decision !== 'allow' && options.decision !== 'reject') throw new TunnelCliError('--decision must be allow or reject.', EXIT_CODE.USAGE_ERROR);
+      input.permissionId = options.permission;
+      input.decision = options.decision;
+      if (options.message !== undefined) input.message = options.message;
+    }
+    if (action === 'wait') {
+      input.wait = true;
+      if (options.timeout !== undefined) {
+        const timeout = Number(options.timeout);
+        if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 86400) throw new TunnelCliError('--timeout must be from 1 to 86400 seconds.', EXIT_CODE.USAGE_ERROR);
+        input.timeout = timeout;
+      }
+    }
+    const port = await resolveTargetPort(options);
+    let result;
+    try {
+      result = await requestControlAction(port, `session.${action}`, input, options);
+    } catch (error) {
+      if (action !== 'wait' || !(error instanceof TunnelCliError) || !/^Session did not become idle within \d+ seconds$/.test(error.message)) throw error;
+      process.exitCode = SESSION_WAIT_EXIT.timeout;
+      const timedOut = { sessionId, directory, outcome: 'timeout', error: error.message };
+      if (isJsonMode(options)) printJson(timedOut);
+      else process.stdout.write(`timeout: ${error.message}\n`);
+      return;
+    }
+    if (action === 'wait') {
+      const status = result.sessionStatus;
+      const kind = status.reason?.kind;
+      process.exitCode = status.type === 'idle' ? SESSION_WAIT_EXIT.idle
+        : kind === 'form' ? SESSION_WAIT_EXIT.form
+          : kind === 'permission' ? SESSION_WAIT_EXIT.permission
+            : kind === 'page' ? SESSION_WAIT_EXIT.page : EXIT_CODE.GENERAL_ERROR;
+    }
+    if (isJsonMode(options)) { printJson(result); return; }
+    if (action === 'pending') {
+      const items: PendingSessionRequest[] = result.pending || [];
+      process.stdout.write(items.length ? `${items.map(formatPendingRequest).join('\n')}\n` : 'No pending requests.\n');
+    } else if (action === 'wait') {
+      process.stdout.write(`${result.sessionStatus.type}${result.sessionStatus.reason ? ` ${formatPendingRequest(result.sessionStatus.reason)}` : ''}\n`);
+    } else process.stdout.write(`${action === 'answer' ? 'Answered' : options.decision === 'allow' ? 'Allowed' : 'Rejected'} ${options.form || options.permission}\n`);
+    return;
+  }
+
   if (action === 'status') {
     const { sessionId, directory } = assertSessionTarget(options);
     const port = await resolveTargetPort(options);
@@ -244,7 +305,7 @@ async function sessionCommand(options: Partial<CliOptions> = {}, action: string 
       process.stdout.write(`${status.type}\n`);
       return;
     }
-    process.stdout.write(`${sessionId} status:${status.type} directory:${directory}\n`);
+    process.stdout.write(`${sessionId} status:${status.type} directory:${directory}${status.reason ? `\n${formatPendingRequest(status.reason)}` : ''}\n`);
     return;
   }
 

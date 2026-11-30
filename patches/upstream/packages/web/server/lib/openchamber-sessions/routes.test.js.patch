@@ -1,0 +1,75 @@
+diff --git a/packages/web/server/lib/openchamber-sessions/routes.test.js b/packages/web/server/lib/openchamber-sessions/routes.test.js
+index d56d2c88a..e52003f21 100644
+--- a/packages/web/server/lib/openchamber-sessions/routes.test.js
++++ b/packages/web/server/lib/openchamber-sessions/routes.test.js
+@@ -636,6 +636,21 @@ describe('openchamber session routes', () => {
+     });
+   });
+ 
++  it('warms and stores defaults before a promptless create, then sends without selection flags', async () => {
++    const { app } = createApp({ selectionWarmUp: { pauseMs: 0, deadlineMs: 100 } });
++    agentListMock.mockResolvedValueOnce({ data: [] });
++    const created = await request(app).post('/api/openchamber/sessions')
++      .send({ directory: '/repo/app' }).expect(200);
++    expect(created.body.agent).toBe('build');
++    expect(sessionSwitchAgentMock).toHaveBeenCalledWith({ sessionID: 'ses_123', agent: 'build' });
++    expect(sessionSwitchModelMock).toHaveBeenCalled();
++    sessionGetMock.mockResolvedValue({ id: 'ses_123', location: { directory: '/repo/app' }, agent: 'build', model: { providerID: 'openai', id: 'gpt-5.5' } });
++    agentListMock.mockResolvedValue({ data: [] });
++    await request(app).post('/api/openchamber/sessions/ses_123/send')
++      .send({ directory: '/repo/app', prompt: 'Continue' }).expect(200);
++    expect(sessionPromptMock).toHaveBeenCalled();
++  });
++
+   it('records no name when the session is created without a title', async () => {
+     const { app } = createApp();
+     await request(app)
+@@ -1741,6 +1756,48 @@ describe('openchamber session routes', () => {
+       .toBeLessThan(sessionPromptMock.mock.invocationCallOrder[0]);
+   });
+ 
++  it('keeps the open goal\'s objective when a goal prompt steers it, and appends the steer', async () => {
++    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'goal-steer-'));
++    const previous = process.env.OPENCHAMBER_DATA_DIR;
++    process.env.OPENCHAMBER_DATA_DIR = dataDir;
++    try {
++      fs.mkdirSync(path.join(dataDir, 'goals'));
++      fs.writeFileSync(path.join(dataDir, 'goals', 'ses_source.md'), 'Lane M: do M1, then M2, then M3.');
++      const createSessionGoal = vi.fn(async () => undefined);
++      const { app, sessionMetadataStore } = createApp({ createSessionGoal });
++      sessionMetadataStore.entries.set('ses_source', { openchamber: { goal: { id: 'goal_1', objective: '', objectiveFile: true, status: 'active' } } });
++
++      await request(app)
++        .post('/api/openchamber/sessions/ses_source/send')
++        .send({ directory: '/repo/app', prompt: 'Stop M3 and fix the M1 test first.', model: 'openai/gpt-5.5', agent: 'build', goal: true })
++        .expect(200);
++
++      const { objective } = createSessionGoal.mock.calls[0][0];
++      expect(objective.startsWith('Lane M: do M1, then M2, then M3.')).toBe(true);
++      expect(objective).toMatch(/Steer 1 \(\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\): Stop M3 and fix the M1 test first\./);
++      expect(sessionPromptMock).toHaveBeenCalledWith({ sessionID: 'ses_source', text: 'Stop M3 and fix the M1 test first.' });
++    } finally {
++      if (previous === undefined) delete process.env.OPENCHAMBER_DATA_DIR;
++      else process.env.OPENCHAMBER_DATA_DIR = previous;
++      fs.rmSync(dataDir, { recursive: true, force: true });
++    }
++  });
++
++  it('names the ordered plan of a goal prompt in the first turn\'s goal reminder', async () => {
++    const createSessionGoal = vi.fn(async () => undefined);
++    const { app } = createApp({ createSessionGoal });
++
++    await request(app)
++      .post('/api/openchamber/sessions/ses_source/send')
++      .send({ directory: '/repo/app', prompt: 'Do these in order:\n1. Fix the blocker\n2. Run the gates', model: 'openai/gpt-5.5', agent: 'build', goal: true })
++      .expect(200);
++
++    const reminder = sessionSyntheticMock.mock.calls.at(-1)[0].text;
++    expect(reminder).toContain('Working folder for this goal: /repo/app.');
++    expect(reminder).toContain('1. Fix the blocker\n2. Run the gates');
++    expect(reminder).toMatch(/first one in this list that is not yet done and verified/);
++  });
++
+   it('dispatches a slash command and keeps the typed prompt as the goal objective', async () => {
+     // v2 no longer publishes a command's template (`CommandInfo` is just name
+     // and description), so the objective is what the user typed.

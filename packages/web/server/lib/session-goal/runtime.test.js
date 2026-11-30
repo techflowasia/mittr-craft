@@ -769,12 +769,30 @@ describe('session goal and background commands', () => {
     await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
   });
 
-  it('does not wait for a command from an earlier round, such as a dev server', async () => {
+  it('waits for its own command started in an earlier round, such as a build the last turn said it would wait for', async () => {
+    quiet();
+    const shells = [shell(2, 'scripts/build-web.sh')];
+    const server = v2OpenCode({ messages: [userRecord, assistantRecord({ content: [{ type: 'text', text: 'I will continue when the build returns.' }] })], shells });
+    vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    const seam = wired({ openchamber: { goal: activeGoal() } });
+    const generate = vi.fn(async () => ({ text: smallModelSays({ remaining: true }) }));
+    const { runtime } = makeRuntime({ ...seam, getSmallModelService: async () => ({ generateSmallModelText: generate }), recheckMs: 5 });
+
+    await runtime.notifyGoalChanged(SESSION_ID, '/repo', { openchamber: { goal: activeGoal() } });
+    await vi.waitFor(() => expect(server.calls.filter((call) => call.path === '/api/shell').length).toBeGreaterThan(1));
+    expect(generate).not.toHaveBeenCalled();
+    expect(server.calls.some((call) => call.method === 'POST')).toBe(false);
+
+    shells.length = 0;
+    await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
+  });
+
+  it('does not wait for another session\'s command', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(1_000);
     try {
       quiet();
-      v2OpenCode({ messages: [userRecord, assistantRecord()], shells: [shell(2, 'bun run dev'), { ...shell(8), metadata: { sessionID: 'ses_other' } }] });
+      v2OpenCode({ messages: [userRecord, assistantRecord()], shells: [{ ...shell(8), metadata: { sessionID: 'ses_other' } }] });
       const seam = wired({ openchamber: { goal: activeGoal() } });
       const generate = vi.fn(async () => ({ text: smallModelSays({ all_done: true }) }));
       const { runtime } = makeRuntime({ ...seam, getSmallModelService: async () => ({ generateSmallModelText: generate }) });
@@ -901,22 +919,17 @@ describe('session goal and the job list of OpenCode 2.2.6+', () => {
     expect(generate).not.toHaveBeenCalled();
   });
 
-  it('does not wait for a command from an earlier round', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(1_000);
-    try {
-      quiet();
-      v2OpenCode({ messages: [userRecord, assistantRecord()], jobs: [job('shell', 2)] });
-      const seam = wired({ openchamber: { goal: activeGoal() } });
-      const generate = vi.fn(async () => ({ text: smallModelSays({ all_done: true }) }));
-      const { runtime } = makeRuntime({ ...seam, getSmallModelService: async () => ({ generateSmallModelText: generate }) });
+  it('waits for its own command from an earlier round until it has run for 30 minutes', async () => {
+    quiet();
+    v2OpenCode({ messages: [userRecord, assistantRecord()], jobs: [job('shell', 2)] });
+    vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    const seam = wired({ openchamber: { goal: activeGoal() } });
+    const generate = vi.fn(async () => ({ text: smallModelSays({ all_done: true }) }));
+    const { runtime } = makeRuntime({ ...seam, getSmallModelService: async () => ({ generateSmallModelText: generate }), recheckMs: 1_000 });
 
-      await runtime.notifyGoalChanged(SESSION_ID, '/repo', { openchamber: { goal: activeGoal() } });
-      await vi.advanceTimersByTimeAsync(1);
-      expect(generate).toHaveBeenCalledTimes(1);
-    } finally {
-      vi.useRealTimers();
-    }
+    await runTick(runtime);
+    expect(generate).not.toHaveBeenCalled();
+    expect(seam.persistSessionGoal).not.toHaveBeenCalled();
   });
 });
 
@@ -982,6 +995,38 @@ describe('session goal progress check', () => {
 
     expect(seam.persistSessionGoal.mock.calls.at(-1)[2]).toMatchObject({ status: 'active', turnsUsed: 1 });
     expect(calls.some((call) => call.path.endsWith('/prompt') && call.method === 'POST')).toBe(true);
+  });
+
+  it('blocks with what the report says it needs from the user, so the notice names it', async () => {
+    quiet();
+    const report = 'Done: M1.\nVerified: 9 glue tests pass.\nRemaining: M2.\nNeeds from the user: the staging API key in .env.local';
+    v2OpenCode({ messages: [assistantRecord({ content: [{ type: 'text', text: report }] })] });
+    const seam = wired({ openchamber: { goal: activeGoal() } });
+    const jev = { ask: vi.fn(async () => jevSays({ remaining: 0.9, needs_user: 0.9 })) };
+    const { runtime, emitGoalNotification } = makeRuntime({ ...seam, jev, classifierEndpoint: async () => JEV_ENDPOINT });
+
+    await runTick(runtime);
+
+    expect(seam.persistSessionGoal.mock.calls.at(-1)[2]).toMatchObject({ status: 'blocked', statusReason: 'needs from you: the staging API key in .env.local' });
+    expect(emitGoalNotification.mock.calls[0][0].goal.statusReason).toBe('needs from you: the staging API key in .env.local');
+  });
+
+  it('goes on with the review\'s correction when the question it waits on came from another chat', async () => {
+    quiet();
+    const report = 'Done: nothing.\nNeeds from the user: Choose whether to continue A7 in the current checkout or create an isolated worktree';
+    const { calls } = v2OpenCode({ messages: [assistantRecord({ content: [{ type: 'text', text: report }] })] });
+    const seam = wired({ openchamber: { goal: activeGoal() } });
+    const jev = { ask: vi.fn(async () => jevSays({ remaining: 0.9, needs_user: 0.9 })) };
+    const correction = 'Some text in your earlier answers came from another chat that runs at the same time. Keep working on your own objective.';
+    const reviewContinuation = vi.fn(async () => ({ note: correction, crossed: true }));
+    const { runtime, emitGoalNotification } = makeRuntime({ ...seam, jev, classifierEndpoint: async () => JEV_ENDPOINT, reviewContinuation });
+
+    await runTick(runtime);
+
+    expect(seam.persistSessionGoal.mock.calls.at(-1)[2]).toMatchObject({ status: 'active', turnsUsed: 1 });
+    expect(emitGoalNotification).not.toHaveBeenCalled();
+    const prompt = calls.find((call) => call.method === 'POST' && call.path.endsWith('/prompt'));
+    expect(prompt.body.text).toContain(correction);
   });
 
   it('settles as blocked on the first turn that waits for the user, without a continuation', async () => {
@@ -1162,6 +1207,34 @@ describe('session goal continuation review', () => {
     expect(seam.persistSessionGoal.mock.calls.at(-1)[2]).toMatchObject({ status: 'active', turnsUsed: 1 });
   });
 
+  it('names the session\'s own folder plainly in every continuation', async () => {
+    quiet();
+    const { calls } = v2OpenCode({ messages: [userTurn, assistantRecord()], sessionRecord: { location: { directory: '/Users/me/office' } } });
+    const seam = wired({ openchamber: { goal: activeGoal() } });
+    const { runtime } = makeRuntime({ ...seam, getSmallModelService: keepGoing });
+
+    await runTick(runtime);
+
+    const { text } = prompts(calls)[0].body;
+    expect(text).toContain('Working folder for this goal: /Users/me/office.');
+    expect(text).toContain('git -C /Users/me/office');
+  });
+
+  it('gives every continuation the ordered plan the objective names, in its stated order', async () => {
+    quiet();
+    const objective = 'Lane M, in this order:\n- [ ] M1 Fix the host split\n- [ ] M2 WASM runtime\n- [ ] M3 Web builds';
+    const { calls } = v2OpenCode({ messages: [userTurn, assistantRecord()] });
+    const seam = wired({ openchamber: { goal: activeGoal({ objective }) } });
+    const { runtime } = makeRuntime({ ...seam, getSmallModelService: keepGoing });
+
+    await runtime.notifyGoalChanged(SESSION_ID, '/repo', { openchamber: { goal: activeGoal({ objective }) } });
+    await vi.waitFor(() => expect(prompts(calls)).toHaveLength(1));
+
+    const { text } = prompts(calls)[0].body;
+    expect(text).toContain('1. M1 Fix the host split\n2. M2 WASM runtime\n3. M3 Web builds');
+    expect(text).toMatch(/first one in this list that is not yet done and verified/);
+  });
+
   it('settles the goal as blocked with the review\'s reason, notifies, and sends nothing', async () => {
     quiet();
     const { calls } = v2OpenCode({ messages: [userTurn, assistantRecord()] });
@@ -1197,19 +1270,61 @@ describe('session goal continuation review', () => {
     }
   });
 
-  it('is not asked when the check settles the goal as complete', async () => {
+  it.each([
+    [{ continue: true, note: 'Commit or revert the tracked changes before finishing' }, 'active'],
+    [{ block: 'uncommitted changes' }, 'blocked'],
+    [{}, 'complete'],
+  ])('consults the guard before completing and respects its answer %j', async (answer, status) => {
     quiet();
-    v2OpenCode({ messages: [userTurn, assistantRecord()] });
-    const reviewContinuation = vi.fn(async () => ({ block: 'looping' }));
+    const { calls } = v2OpenCode({ messages: [userTurn, assistantRecord()] });
+    const seam = wired({ openchamber: { goal: activeGoal() } });
+    const reviewContinuation = vi.fn(async () => answer);
     const { runtime } = makeRuntime({
-      ...wired({ openchamber: { goal: activeGoal() } }),
+      ...seam,
       getSmallModelService: async () => ({ generateSmallModelText: async () => ({ text: smallModelSays({ all_done: true }) }) }),
       reviewContinuation,
     });
 
     await runTick(runtime);
 
-    expect(reviewContinuation).not.toHaveBeenCalled();
+    expect(reviewContinuation).toHaveBeenCalledExactlyOnceWith({ sessionId: SESSION_ID, directory: '/repo', goalId: 'goal_1', resumed: false, completing: true });
+    expect(seam.persistSessionGoal.mock.calls.at(-1)[2]).toMatchObject({ status });
+    expect(prompts(calls)).toHaveLength(status === 'active' ? 1 : 0);
+    if (status === 'active') expect(prompts(calls)[0].body.text).toContain(answer.note);
+  });
+
+  it('continues deferred work even when the audit calls it blocked', async () => {
+    quiet();
+    const { calls } = v2OpenCode({ messages: [userTurn, assistantRecord()] });
+    const seam = wired({ openchamber: { goal: activeGoal() } });
+    const reviewContinuation = vi.fn(async () => ({ continue: true, note: 'Continue now: run the checks.' }));
+    const { runtime } = makeRuntime({
+      ...seam, reviewContinuation,
+      getSmallModelService: async () => ({ generateSmallModelText: async () => ({ text: smallModelSays({ needs_user: true }) }) }),
+    });
+    await runTick(runtime);
+    expect(reviewContinuation).toHaveBeenCalledTimes(1);
+    expect(prompts(calls)[0].body.text).toContain('Continue now: run the checks.');
+    expect(seam.persistSessionGoal.mock.calls.at(-1)[2]).toMatchObject({ status: 'active' });
+  });
+
+  it('does not complete a goal changed while its completion review ran', async () => {
+    quiet();
+    const { calls } = v2OpenCode({ messages: [userTurn, assistantRecord()] });
+    let goal = activeGoal();
+    const persistSessionGoal = vi.fn();
+    const { runtime, emitGoalNotification } = makeRuntime({
+      readSessionMetadata: async () => ({ openchamber: { goal } }), persistSessionGoal,
+      getSmallModelService: async () => ({ generateSmallModelText: async () => ({ text: smallModelSays({ all_done: true }) }) }),
+      reviewContinuation: async () => {
+        goal = activeGoal({ id: 'goal_2', updatedAt: 9 });
+        return {};
+      },
+    });
+    await runTick(runtime);
+    expect(persistSessionGoal).not.toHaveBeenCalled();
+    expect(emitGoalNotification).not.toHaveBeenCalled();
+    expect(prompts(calls)).toEqual([]);
   });
 
   it('does not block a goal that was resumed or changed while the review ran', async () => {
@@ -1263,5 +1378,63 @@ describe('session goal continuation review', () => {
 
     expect(prompts(calls)).toHaveLength(1);
     expect(console.warn).toHaveBeenCalledWith('[session-goal] continuation review failed:', expect.anything());
+  });
+});
+
+describe('two goals running at once', () => {
+  const sessions = {
+    ses_office: { directory: '/office', objective: 'Lane M: build the office engine in /office' },
+    ses_platform: { directory: '/platform', objective: 'Lane B: wire the office module in /platform' },
+  };
+
+  it('keeps each goal on its own session, objective and folder', async () => {
+    quiet();
+    const prompts = [];
+    vi.stubGlobal('fetch', vi.fn(async (input, init = {}) => {
+      const url = new URL(String(input));
+      const json = (data) => Response.json({ data });
+      if (url.pathname === '/api/session/active') return json({});
+      if (url.pathname === '/api/experimental/job') return json([]);
+      const [, , , id, tail] = url.pathname.split('/');
+      const session = sessions[id];
+      if (!session) return json({ data: [], cursor: {} });
+      if (tail === 'prompt') {
+        prompts.push({ id, directory: url.searchParams.get('directory'), text: JSON.parse(init.body).text });
+        return json({ id: `msg_next_${id}` });
+      }
+      if (tail === 'message') {
+        return json({
+          data: [
+            assistantRecord({ id: `msg_a_${id}`, sessionID: id, content: [{ type: 'text', text: `Still working on ${session.objective}` }] }),
+            { id: `msg_u_${id}`, sessionID: id, type: 'user', text: session.objective, time: { created: 1 } },
+          ],
+          cursor: null,
+        });
+      }
+      return json({ id, location: { directory: session.directory } });
+    }));
+    const goals = Object.fromEntries(Object.entries(sessions).map(([id, session], index) => [
+      id, activeGoal({ id: `goal_${index}`, objective: session.objective }),
+    ]));
+    const reviewContinuation = vi.fn(async () => ({}));
+    const { runtime } = makeRuntime({
+      readSessionMetadata: vi.fn(async (id) => ({ openchamber: { goal: goals[id] } })),
+      persistSessionGoal: vi.fn(async (id, _directory, goal) => { goals[id] = goal; }),
+      getSmallModelService: async () => ({ generateSmallModelText: async () => ({ text: smallModelSays({ remaining: true }) }) }),
+      reviewContinuation,
+    });
+
+    for (const [id, session] of Object.entries(sessions)) runtime.processPayload(idle(id), session.directory);
+    await vi.waitFor(() => expect(prompts).toHaveLength(2));
+
+    for (const [id, session] of Object.entries(sessions)) {
+      const own = prompts.filter((prompt) => prompt.id === id);
+      expect(own).toHaveLength(1);
+      expect(own[0].directory).toBe(session.directory);
+      expect(own[0].text).toContain(session.objective);
+      const other = Object.entries(sessions).find(([otherId]) => otherId !== id)[1];
+      expect(own[0].text).not.toContain(other.objective);
+      expect(reviewContinuation).toHaveBeenCalledWith(expect.objectContaining({ sessionId: id, directory: session.directory }));
+    }
   });
 });

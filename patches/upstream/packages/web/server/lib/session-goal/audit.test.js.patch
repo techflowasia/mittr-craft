@@ -1,0 +1,30 @@
+diff --git a/packages/web/server/lib/session-goal/audit.test.js b/packages/web/server/lib/session-goal/audit.test.js
+index 0cd3bfd19..257298c5a 100644
+--- a/packages/web/server/lib/session-goal/audit.test.js
++++ b/packages/web/server/lib/session-goal/audit.test.js
+@@ -3,12 +3,25 @@ import { describe, expect, it } from 'vitest';
+ import {
+   buildJevAuditRequest,
+   buildSmallModelAuditPrompt,
++  GOAL_MISSION_INSTRUCTIONS,
+   decideProgress,
+   readJevAnswers,
+   readSmallModelAnswers,
+ } from './audit.js';
+ 
+ describe('goal progress decision', () => {
++  it('reserves user blockers for user-only actions, not implementation choices', () => {
++    const request = buildJevAuditRequest({ objective: 'Finish the task', answer: 'Which implementation should I pick?' });
++    const criteria = request.questions.needs_user.criteria;
++    expect(criteria.true).toContain('payments');
++    expect(criteria.true).toContain('external approvals');
++    expect(criteria.true).toContain('change the product');
++    expect(criteria.false).toContain('implementation options');
++    const prompt = buildSmallModelAuditPrompt({ objective: 'Finish the task', answer: 'Which implementation should I pick?' });
++    expect(prompt).toContain(criteria.false);
++    expect(GOAL_MISSION_INSTRUCTIONS).toContain('existing design docs');
++    expect(GOAL_MISSION_INSTRUCTIONS).toContain('note it in the commit');
++  });
+   it('blocks whenever the turn waits on the user, even with all work reported done', () => {
+     expect(decideProgress({ all_done: 0.9, remaining: 0.1, needs_user: 0.7 })).toBe('blocked');
+   });

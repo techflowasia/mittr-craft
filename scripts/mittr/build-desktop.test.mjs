@@ -140,8 +140,8 @@ test('ZIP selection changes only macOS targets and requires a fresh ZIP result',
 });
 
 test('product overlays carry their exact custom desktop versions', () => {
-  assert.equal(readBrand({ flavor: 'dev' }).overlay.extraMetadata.version, '2.7.3+mittr.1.0.2');
-  assert.equal(readBrand({ flavor: 'prod' }).overlay.extraMetadata.version, '2.7.3+mittr.1.0.2');
+  assert.equal(readBrand({ flavor: 'dev' }).overlay.extraMetadata.version, '2.7.3+mittr.1.0.4');
+  assert.equal(readBrand({ flavor: 'prod' }).overlay.extraMetadata.version, '2.7.3+mittr.1.0.4');
 });
 
 test('the brand overlay keeps upstream packaging and changes only our keys', () => {

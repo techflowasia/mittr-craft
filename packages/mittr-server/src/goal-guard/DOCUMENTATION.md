@@ -14,7 +14,7 @@ The guard owns loop signs, the per-goal warning state and the checkpoint refs un
 - A turn only blocks when the user message that opened it contains the warning the guard gave last, so the warning reached the agent. A review that outlasted the runtime's timeout, or a continuation dropped because the person wrote meanwhile, leaves the next turn opened by other text, and that turn is warned again rather than blocked.
 - A resumed goal starts with no warning outstanding and no stalled turns, and the turn that stopped it is not judged again.
 - A failed turn read is logged and judges nothing; the HEAD and tree it saw are not kept, so a commit made meanwhile still counts on the next turn. A failed checkpoint is logged and the turn is judged on its own records. The goal goes on either way.
-- Only a turn with a `repeat`, `noopEdits` or `failures` sign can block. A `stalled` sign alone warns, every turn it lasts, so a goal that watches CI, researches or works through tools outside the folder is never stopped by it.
+- Only a turn with a `repeat`, `noopEdits` or `failures` sign, or a final report that says the agent stopped, can block. A `stalled` sign alone warns, every turn it lasts, so a goal that watches CI, researches or works through tools outside the folder is never stopped by it.
 - State lives in memory per session, for the newest 200 sessions. A server restart starts every goal's count again.
 
 ## Loop signs
@@ -35,6 +35,30 @@ A new file state is a step whose OpenCode snapshot ends on a tree the turn has n
 The first turn with any sign puts a plain warning in the continuation: what the agent repeated, then "change your approach, or stop and report plainly what blocks you". When the next turn, opened by that warning, has a `repeat`, `noopEdits` or `failures` sign, the guard asks the runtime to settle the goal as `blocked` with a reason such as `looping: same command "npx jest lead.spec.ts" 35 times`, cut to 200 characters. A turn with only `stalled` gets a progress reminder that asks the agent to say in its report when it waits on something outside the folder. A turn without a sign clears the warning.
 
 Known limits, from review and not measured: a failing check polled three or more times with the same answer (a health check that keeps answering 503) shows the `repeat` sign. Without OpenCode snapshots (a folder that is not a git work tree, or snapshots switched off), edits made through shell commands such as `sed -i` do not count as a change between repeats.
+
+## A turn that took in another session's text
+
+The Mittr shim records when an answer that reached this session carried text another session had received first (see *Answers that cross between sessions* in `packages/mittr-server/README.md`). The guard takes those records for the session at the end of each turn. When there is one, the turn is not judged: no stop sentence, loop sign or "needs from the user" verdict can block it. The continuation instead carries a correction that quotes the crossed text (up to two quotes of 300 characters) and tells the agent to ignore it and any question, choice or plan that came from it. The answer carries `crossed: true`, and the goal runtime then skips a blocked verdict from its progress check for that turn. Each record is used once, so a goal that asks the same question again after the correction is blocked as usual.
+
+On 26 Nov 2026 a session ended its turn on "should I make A7 in the current checkout, or create an isolated worktree?", a question from another session's answer that had crossed into it six minutes earlier, and its goal settled as blocked on that question.
+
+## A report that says the agent stopped
+
+The guard reads the turn's final report, the text of its last record that has any. When a sentence there says the agent stopped (`I had to stop at…`, `I cannot continue…`, `made no progress`, `I'm blocked on…`, a line that starts with `Blocked`), the guard asks the runtime to settle the goal as `blocked` with `agent stopped: <that sentence>`, cut to 200 characters, before any loop sign is weighed (`stop-report.js`). The settlement notification and the goal dialog then show why it stopped, where before the goal reopened with the same objective. A sentence that also says nothing blocks it (`Blocked: nothing`, `not blocked`, `no blockers`) does not count, nor does stopping a thing (`I had to stop the dev server`). A resumed goal is never blocked by the report that stopped it: Resume is the person's answer to it.
+
+Known limit: stop phrases are English. Deferral phrases also cover Thai as described below; other languages rely on the progress check.
+
+## Deferred work and completion
+
+A final report that says "I'll continue", "next I will", "will resume", "to cover next", "once … returns", "จะทำต่อ" or "ต่อไปจะ" gets `continue: true` and `Continue now: <that sentence>`. Three such continuations are allowed per goal; a fourth deferral notifies the person and blocks with the deferred sentence as its reason. Duplicate reviews of one turn do not spend another attempt. Crossed-text corrections and resumed turns retain priority. The runtime still waits for running shell commands under its existing 30-minute bound before asking the guard.
+
+Before accepting a complete audit, the runtime asks with `completing: true`. The guard reads `worktreeState({ directory, trackedOnly: true })`, which reports whether git has staged or unstaged tracked changes without counting untracked files or changing the folder. It asks twice to "Commit or revert the tracked changes before finishing", with an explicit warning not to discard others' changes, then blocks with `uncommitted changes`. A clean folder, non-git folder or unreadable git state does not veto completion. Set `MITTRCRAFT_GOAL_REQUIRE_CLEAN_WORKTREE=0` in the server environment to disable this check; it is on otherwise. This server-only switch avoids changing the shared goal-settings schema. Counts live with the existing in-memory per-goal state and reset for a new goal or server restart.
+
+## Stuck-goal notice
+
+The person is told, through the server's own notifications (`notify.send`: desktop, the app and push), when a goal has had no new change in its folder, no commit and no passing test for the minutes set in `mittr-settings.json` under `goal.stallMinutes` (30 by default, 0 turns it off, at most 1,440; `GET` and `PUT /api/mittr/goal/settings` read and change it, the change from this Mac only). The guard looks at each turn it reviews: a changed file, a commit, a changed worktree or a test command that passed (a shell command naming a test runner, exit 0, no failing output) counts as progress. Every minute it also reads each watched goal folder's HEAD, diff and new file names, so a long turn that never ends is caught too; that check only notifies while the session is working (`session.status` busy), since an idle session either gets a continuation, which the review checks, or has settled. One notice per stall: progress starts the clock again. The guard warns in the log as well.
+
+Known limits: a goal paused while the person works in the same session by hand is still watched while that session is busy. New files are compared by name, so editing a new file again does not count until it is committed or staged.
 
 ## Checkpoints
 

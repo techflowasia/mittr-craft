@@ -1,5 +1,6 @@
 import { asNonEmptyString, isRecord } from '../shared/guards.js';
 import { parseModelSelection } from '../opencode/config-v2.js';
+import { asControlError } from '../openchamber-control/error.js';
 import type { OpenCodeClient } from '@opencode/client';
 
 const asList = <T>(value: T[] | null | undefined): T[] => (Array.isArray(value) ? value : []);
@@ -18,9 +19,21 @@ export const fetchSelectionInputs = async <Settings>({ client, readSettingsFromD
   const settings = await readSettingsFromDiskMigrated();
   const options = { signal: AbortSignal.timeout(10_000) };
   const [models, agents, configEntries] = await Promise.all([
-    client.model.list(undefined, options).then((response) => asList(response?.data)).catch(() => []),
-    client.agent.list(undefined, options).then((response) => asList(response?.data)).catch(() => null),
-    client.config.get(undefined, options).then((response) => asList(response)).catch(() => null),
+    client.model.list(undefined, options).then((response) => asList(response?.data)).catch((error) => {
+      const refusal = asControlError(error, 'Could not read session models');
+      if (refusal.statusCode === 403) throw refusal;
+      return [];
+    }),
+    client.agent.list(undefined, options).then((response) => asList(response?.data)).catch((error) => {
+      const refusal = asControlError(error, 'Could not read session agents');
+      if (refusal.statusCode === 403) throw refusal;
+      return null;
+    }),
+    client.config.get(undefined, options).then((response) => asList(response)).catch((error) => {
+      const refusal = asControlError(error, 'Could not read session configuration');
+      if (refusal.statusCode === 403) throw refusal;
+      return null;
+    }),
   ]);
   if (configEntries === null) return { settings, models, agents, config: null };
 

@@ -21,6 +21,7 @@ export interface GoalContinuationInput {
   directory: string;
   goalId: string;
   resumed: boolean;
+  completing?: boolean;
 }
 
 export interface GoalEndedInput {
@@ -29,9 +30,15 @@ export interface GoalEndedInput {
   reason: 'complete' | 'cleared';
 }
 
-const goalContinuationAnswerSchema = z.object({ block: z.string().optional(), note: z.string().optional() }).nullish();
+const goalContinuationAnswerSchema = z.object({ block: z.string().optional(), note: z.string().optional(), continue: z.boolean().optional() }).nullish();
 
 type GoalContinuationAnswer = z.infer<typeof goalContinuationAnswerSchema>;
+
+interface GoalContinuationResult {
+  block: string;
+  note: string;
+  continue?: boolean;
+}
 
 interface ServerPluginHooks {
   engineEnv?: () => EngineEnvironment | Promise<EngineEnvironment>;
@@ -132,6 +139,7 @@ export const loadServerPlugins = async <Context extends ServerPluginContext>({ s
     }),
     goalContinuation: async (input: GoalContinuationInput) => {
       const notes: string[] = [];
+      let forceContinuation = false;
       for (const plugin of plugins) {
         if (!isFunction(plugin.goalContinuation)) continue;
         let answer: GoalContinuationAnswer;
@@ -143,10 +151,13 @@ export const loadServerPlugins = async <Context extends ServerPluginContext>({ s
         }
         const block = answer?.block?.trim();
         if (block) return { block, note: '' };
+        if (answer?.continue === true) forceContinuation = true;
         const note = answer?.note?.trim();
         if (note) notes.push(note);
       }
-      return { block: '', note: notes.join('\n\n') };
+      const result: GoalContinuationResult = { block: '', note: notes.join('\n\n') };
+      if (forceContinuation) result.continue = true;
+      return result;
     },
     goalEnded: async (input: GoalEndedInput) => {
       for (const plugin of plugins) {

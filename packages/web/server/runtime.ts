@@ -3193,6 +3193,7 @@ async function main(options: WebUiServerOptions = {}) {
       events: {
         broadcast: (type: string, payload: JsonValue) => broadcastOpenChamberUiEvent({ type, properties: payload }),
         subscribe: (listener: Parameters<typeof globalMessageStreamHub.subscribeEvent>[0]) => globalMessageStreamHub.subscribeEvent(listener),
+        subscribeUi: broadcastOpenChamberUiEvent.subscribe,
       },
       opencode: {
         url: (route = '/') => buildOpenCodeUrl(route),

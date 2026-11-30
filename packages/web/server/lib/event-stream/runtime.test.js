@@ -5,6 +5,19 @@ import { createGlobalUiEventBroadcaster, createMessageStreamWsRuntime } from './
 import { createGlobalMessageStreamHub } from './global-hub.js';
 import { createNotificationEmitterRuntime } from '../notifications/emitter-runtime.js';
 
+it('UI subscribers receive events without browser clients, isolate failures and unsubscribe', () => {
+  const broadcast = createGlobalUiEventBroadcaster({ sseClients: new Set(), wsClients: new Set(), writeSseEvent() {} });
+  const received = [];
+  broadcast.subscribe(() => { throw new Error('subscriber failed'); });
+  const unsubscribe = broadcast.subscribe((event) => received.push(event));
+  const event = { type: 'openchamber:session-metadata', properties: { sessionID: 'ses_1' } };
+  broadcast(event);
+  expect(received).toEqual([event]);
+  unsubscribe();
+  broadcast(event);
+  expect(received).toHaveLength(1);
+});
+
 it('serializes a UI broadcast once per wire format and isolates failed clients', () => {
   let serializations = 0;
   const payload = { toJSON() { serializations++; return { type: 'openchamber:test', properties: { value: 'same' } }; } };

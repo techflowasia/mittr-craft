@@ -190,6 +190,16 @@ describe('server plugins', () => {
     expect(await blocks.goalContinuation(input)).toEqual({ block: 'looping: same command 35 times', note: '' });
   });
 
+  it('preserves forced continuation through plugin aggregation for completion checks', async () => {
+    const specifiers = await writePlugins(
+      'export default () => ({ goalContinuation: (input) => input.completing ? ({ continue: true, note: "Commit tracked work" }) : ({}) });',
+      'export default () => ({ goalContinuation: () => ({ note: "Keep checking" }) });',
+    );
+    const plugins = await loadServerPlugins({ specifiers, context: context() });
+    expect(await plugins.goalContinuation({ sessionId: 'ses_1', directory: '/repo', goalId: 'goal_1', resumed: false, completing: true }))
+      .toEqual({ block: '', note: 'Commit tracked work\n\nKeep checking', continue: true });
+  });
+
   it('a plugin whose goalContinuation fails is left out with a warning', async () => {
     const warnings = [];
     const specifiers = await writePlugins(

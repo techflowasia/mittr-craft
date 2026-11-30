@@ -1,0 +1,76 @@
+diff --git a/packages/web/server/lib/openchamber-control/service.test.js b/packages/web/server/lib/openchamber-control/service.test.js
+index 7e1ccd4f6..cbec58db2 100644
+--- a/packages/web/server/lib/openchamber-control/service.test.js
++++ b/packages/web/server/lib/openchamber-control/service.test.js
+@@ -222,6 +222,71 @@ const createService = (overrides = {}) => {
+ };
+ 
+ describe('OpenChamber control service', () => {
++  it.each(['form', 'permission', 'page'])('reports the pending %s as the waiting reason and lists it', async (kind) => {
++    const request = { id: 'ask_1', title: 'Approve this?', fields: [{ key: 'answer', title: 'Which option?', type: 'string' }] };
++    const { service, client } = createService({ readPendingRequests: () => ({ ses_1: {
++      forms: kind === 'form' ? [request] : [], pages: kind === 'page' ? [request] : [], permissions: kind === 'permission' ? [request] : [],
++    } }) });
++    client.session.active.mockResolvedValue({ ses_1: {} });
++    const status = await service.execute('session.status', { sessionId: 'ses_1', directory: '/repo' });
++    expect(status.sessionStatus).toMatchObject({ type: 'waiting', reason: { kind, id: 'ask_1', title: 'Approve this?' } });
++    const pending = await service.execute('session.pending', { sessionId: 'ses_1', directory: '/repo' });
++    expect(pending.pending).toEqual([expect.objectContaining({ kind, id: 'ask_1' })]);
++    if (kind === 'form') expect(pending.pending[0].question).toBe('Which option?');
++    const waited = await service.execute('session.wait', { sessionId: 'ses_1', directory: '/repo', timeout: 1 });
++    expect(waited.sessionStatus).toEqual(status.sessionStatus);
++  });
++
++  it('answers a form and permits a request through control actions', async () => {
++    const { service, client } = createService();
++    client.session.get.mockResolvedValue({ id: 'ses_1', location: { directory: '/repo' } });
++    client.session.form = { get: vi.fn(async () => ({ fields: [{ key: 'answer', type: 'string' }] })), reply: vi.fn(async () => {}) };
++    client.permission = { reply: vi.fn(async () => {}) };
++    await service.execute('session.answer', { sessionId: 'ses_1', directory: '/repo', formId: 'frm_1', value: 'yes' });
++    expect(client.session.form.reply).toHaveBeenCalledWith({ sessionID: 'ses_1', formID: 'frm_1', answer: { answer: 'yes' } });
++    await service.execute('session.permit', { sessionId: 'ses_1', directory: '/repo', permissionId: 'per_1', decision: 'reject', message: 'Not now' });
++    expect(client.permission.reply).toHaveBeenCalledWith({ sessionID: 'ses_1', requestID: 'per_1', decision: 'reject', message: 'Not now' });
++    await expect(service.execute('session.permit', { sessionId: 'ses_1', directory: '/repo', permissionId: 'per_1', decision: 'always' })).rejects.toThrow('allow or reject');
++  });
++
++  it('allows a permission only once, never permanently', async () => {
++    const { service, client } = createService();
++    client.permission = { reply: vi.fn(async () => {}) };
++    await service.execute('session.permit', { sessionId: 'ses_1', directory: '/repo', permissionId: 'per_1', decision: 'allow' });
++    expect(client.permission.reply).toHaveBeenCalledWith({ sessionID: 'ses_1', requestID: 'per_1', decision: 'once' });
++  });
++
++  it('keeps user replies out of agent context', async () => {
++    const { service } = createService();
++    for (const action of ['session.answer', 'session.permit']) {
++      await expect(service.execute(action, { sessionId: 'ses_1', directory: '/repo' }, '/repo', { contextSessionId: 'ses_agent' }))
++        .rejects.toMatchObject({ statusCode: 403 });
++    }
++  });
++
++  it('answers multi-field forms with typed values and rejects ambiguous scalar answers', async () => {
++    const { service, client } = createService();
++    client.session.form = {
++      get: vi.fn(async () => ({ fields: [{ key: 'count', type: 'integer' }, { key: 'enabled', type: 'boolean' }] })),
++      reply: vi.fn(async () => {}),
++    };
++    const input = { sessionId: 'ses_1', directory: '/repo', formId: 'frm_1' };
++    await expect(service.execute('session.answer', { ...input, value: 'yes' })).rejects.toThrow('JSON object');
++    await service.execute('session.answer', { ...input, value: { count: 3, enabled: true } });
++    expect(client.session.form.reply).toHaveBeenCalledWith({ sessionID: 'ses_1', formID: 'frm_1', answer: { count: 3, enabled: true } });
++  });
++
++  it('waits through busy until idle and times out with the existing wait error', async () => {
++    let clock = 0;
++    const { service, client } = createService({ now: () => clock, sleep: async (ms) => { clock += ms; } });
++    client.session.active.mockResolvedValueOnce({ ses_1: {} }).mockResolvedValue({});
++    await expect(service.execute('session.wait', { sessionId: 'ses_1', directory: '/repo', timeout: 1 }))
++      .resolves.toMatchObject({ sessionStatus: { type: 'idle' } });
++    client.session.active.mockResolvedValue({ ses_1: {} });
++    await expect(service.execute('session.wait', { sessionId: 'ses_1', directory: '/repo', timeout: 1 }))
++      .rejects.toThrow('Session did not become idle within 1 seconds');
++  });
++
+   it('omits empty answer messages and forwards nonempty messages unchanged', async () => {
+     const { service, client } = createService();
+     client.session.list.mockResolvedValue({ data: [{ id: 'ses_1', location: { directory: '/repo' } }] });

@@ -17,6 +17,7 @@ export interface ControlErrorDetails {
 }
 
 export interface ControlErrorFields extends ControlErrorDetails {
+  cause?: unknown;
   statusCode?: unknown;
   status?: unknown;
   message?: unknown;
@@ -47,6 +48,8 @@ export class OpenChamberControlError extends Error {
 
 export const asControlError = (cause: unknown, fallbackMessage: string, fallbackStatus = 500) => {
   if (cause instanceof OpenChamberControlError) return cause;
+  const nested = controlErrorFields(cause)?.cause;
+  if (nested instanceof OpenChamberControlError) return nested;
   const message = cause instanceof Error ? cause.message : fallbackMessage;
   const fields = controlErrorFields(cause);
   const status = Number(fields?.statusCode) || Number(fields?.status) || fallbackStatus;

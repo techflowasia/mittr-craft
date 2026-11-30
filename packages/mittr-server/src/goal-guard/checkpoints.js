@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -177,6 +178,21 @@ const newFilesNote = (newFiles) => {
   if (newFiles.large) parts.push(plural(newFiles.large, 'new file over 5 MB', 'new files over 5 MB'));
   if (newFiles.secret) parts.push(plural(newFiles.secret, 'secret-looking new file', 'secret-looking new files'));
   return parts.length > 0 ? ` Left out: ${parts.join(', ')}.` : '';
+};
+
+export const worktreeState = async ({ directory, trackedOnly = false }) => {
+  if (!await isWorkTree(directory)) return null;
+  if (trackedOnly) {
+    const status = await gitOrNull(directory, ['status', '--porcelain=v1', '--untracked-files=no']);
+    return status === null ? null : Boolean(status);
+  }
+  const parts = await Promise.all([
+    gitOrNull(directory, ['rev-parse', '--verify', '--quiet', 'HEAD']),
+    gitOrNull(directory, ['diff', '--no-ext-diff', '--no-color', 'HEAD']),
+    gitOrNull(directory, ['ls-files', '--others', '--exclude-standard']),
+  ]);
+  if (parts[1] === null || parts[2] === null) return null;
+  return createHash('sha256').update(parts.map((part) => part ?? '').join('\u0000')).digest('hex');
 };
 
 export const checkpointLine = (refs, newFiles) => {

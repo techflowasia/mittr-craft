@@ -1,8 +1,15 @@
 diff --git a/packages/web/server/lib/openchamber-sessions/routes.ts b/packages/web/server/lib/openchamber-sessions/routes.ts
-index 9cfe87b94..635c3c6f3 100644
+index 9cfe87b94..53e2ee12a 100644
 --- a/packages/web/server/lib/openchamber-sessions/routes.ts
 +++ b/packages/web/server/lib/openchamber-sessions/routes.ts
-@@ -27,6 +27,7 @@ import type { ControlErrorDetails } from '../openchamber-control/error.js';
+@@ -21,12 +21,13 @@ import { expandSnippets } from '../snippets/snippets.js';
+ import { AUTO_MODEL_REF, isAutoModel } from '../routing/defaults.js';
+ import { parseScheduledCommandPrompt } from '../scheduled-tasks/runtime.js';
+ import { CHATS_SCOPE_PUBLIC_ID } from '../scheduled-tasks/chats-scope.js';
+-import { buildGoalIntroText, createSessionGoal } from '../session-goal/create.js';
++import { createSessionGoal, goalReminderFor, steeredObjective } from '../session-goal/dispatch-goal.js';
+ import { OpenChamberControlError, asControlError, controlErrorFields } from '../openchamber-control/error.js';
+ import type { ControlErrorDetails } from '../openchamber-control/error.js';
  import { readObjective, writeObjective } from '../session-goal/objectives.js';
  import { worktreeSetupOf } from '../projects/worktree-setup.js';
  import { createArchiveStore } from './archive-store.js';
@@ -18,6 +25,15 @@ index 9cfe87b94..635c3c6f3 100644
    isAutoReady?: (() => Promise<boolean>) | null;
    readProjectSetup?: ((projectID: string) => Promise<WorktreeSetupInput>) | null;
  }
+@@ -178,7 +180,7 @@ interface SessionSelectionInput extends SelectionRequest {
+   reuseSessionSelection?: boolean;
+   warmUp?: boolean;
+ }
+-type GoalInput = { ok: true; enabled: boolean; tokenBudget: number | null } | { ok: false; error: string };
++type GoalInput = { ok: true; enabled: boolean; tokenBudget: number | null; steer?: boolean } | { ok: false; error: string };
+ interface DispatchInput extends SessionSelectionInput {
+   sessionID: string;
+   baseUrl: string;
 @@ -707,6 +709,7 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
      resolveWorktreeTopLevel = resolveWorktreeTopLevelDefault,
      validateWorktreeDirectory = validateWorktreeDirectoryDefault,
@@ -34,6 +50,24 @@ index 9cfe87b94..635c3c6f3 100644
    });
  
    const broadcastArchived = (sessionID: string, archivedAt: number | null) => {
+@@ -1030,7 +1034,7 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
+         authHeaders,
+         sessionID,
+         directory,
+-        objective: expandedPrompt,
++        objective: goalInput.steer ? await steeredObjective(await sessionMetadataStore.get(sessionID, { directory }), sessionID, expandedPrompt) : expandedPrompt,
+         tokenBudget: goalInput.tokenBudget,
+         providerID: model.providerID,
+         modelID: model.modelID,
+@@ -1087,7 +1091,7 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
+         if (goalInput.enabled) {
+           await client.session.synthetic({
+             sessionID,
+-            text: buildGoalIntroText(goalInput.tokenBudget),
++            text: goalReminderFor(goalInput.tokenBudget, directory, expandedPrompt),
+             resume: false,
+           });
+         }
 @@ -1170,6 +1174,8 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
      if (!parsed.ok) {
        throw new OpenChamberControlError(parsed.error, 400);
@@ -43,6 +77,57 @@ index 9cfe87b94..635c3c6f3 100644
      return sessionArchive.archive(parsed.ids, parsed.archivedAt);
    };
  
+@@ -1278,17 +1284,15 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
+         throw new OpenChamberControlError(`The project's setup commands are still running in ${checkoutRoot}, so no session started there. Retry in that folder once they finish`, 503);
+       }
+       client = clientFor(sessionDirectory);
+-      if (prompt) {
+-        selection = await selectForSession({
+-          client,
+-          directory: sessionDirectory,
+-          projectId: resolvedDirectory.projectId,
+-          requestedModel: model,
+-          requestedAgent: agent,
+-          requestedVariant: variant,
+-          warmUp: Boolean(worktree),
+-        });
+-      }
++      selection = await selectForSession({
++        client,
++        directory: sessionDirectory,
++        projectId: resolvedDirectory.projectId,
++        requestedModel: model,
++        requestedAgent: agent,
++        requestedVariant: variant,
++        warmUp: true,
++      });
+     } catch (error) {
+       if (!worktree) throw error;
+       const failure = asControlError(error, 'Session creation prerequisites failed');
+@@ -1312,7 +1316,9 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
+     const sessionID = await createSession(createInput);
+     onCreated();
+ 
+-    let dispatch: Selection & Omit<DispatchResult, 'model'> = { model, agent, variant, promptDispatched: false, dispatchedAsCommand: false };
++    if (!prompt) await applySessionSelection({ client, sessionID, ...selection });
++
++    let dispatch: Selection & Omit<DispatchResult, 'model'> = { ...selection, promptDispatched: false, dispatchedAsCommand: false };
+     if (prompt) {
+       dispatch = await dispatchPrompt({
+         client,
+@@ -1339,9 +1345,9 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
+     if (resolvedDirectory.projectId) result.projectId = resolvedDirectory.projectId;
+     if (title) result.title = title;
+     if (worktree) result.worktree = worktree;
+-    if (prompt && dispatch.model) result.model = dispatch.model;
+-    if (prompt && dispatch.agent) result.agent = dispatch.agent;
+-    if (prompt && dispatch.variant) result.variant = dispatch.variant;
++    if (dispatch.model) result.model = dispatch.model;
++    if (dispatch.agent) result.agent = dispatch.agent;
++    if (dispatch.variant) result.variant = dispatch.variant;
+     if (dispatch.promptError) result.promptError = dispatch.promptError;
+     if (goalInput.enabled) result.goalEnabled = true;
+     if (goalInput.tokenBudget) result.goalTokenBudget = goalInput.tokenBudget;
 @@ -1418,6 +1424,8 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
      const goalInput = resolveGoalInput(payload, prompt);
      if (!goalInput.ok) throw new OpenChamberControlError(goalInput.error, 400);
@@ -52,3 +137,12 @@ index 9cfe87b94..635c3c6f3 100644
  
      let targetSessionID = sourceSessionID;
      let targetSession = null;
+@@ -1477,7 +1485,7 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
+         directory,
+         projectId: resolvedDirectory.projectId,
+         prompt,
+-        goalInput,
++        goalInput: action === 'send' ? { ...goalInput, steer: true } : goalInput,
+         requestedModel,
+         requestedAgent: asNonEmptyString(payload.agent),
+         requestedVariant: asNonEmptyString(payload.variant),

@@ -605,6 +605,36 @@
       "why": "A prompt the engine answered with a rejection left the turn suppressed, and a suppressed click returned silently, so Retry became a dead button; an answered, unambiguous rejection now releases the turn and a suppressed click throws so the control says so."
     }
   ],
+  "packages/web/bin/lib/DOWNSTREAM.md": [
+    {
+      "hook": "cli-wait",
+      "why": "Upstream's CLI module document stays as shipped, so where this build's CLI behaves differently is written in a document of its own beside it."
+    },
+    {
+      "hook": "cli-control",
+      "why": "The CLI lists pending input, answers forms and one-time permissions, waits with bounded request slices and distinct outcomes, and reports waiting reasons without exposing reply actions to agents."
+    },
+    {
+      "hook": "cli-trust-error",
+      "why": "Nested worktrees may inherit a different executable configuration and require explicit folder trust. Preserve the refusal body and directory through SDK transport wrapping and default selection, so session create explains the safety requirement instead of a bare 403."
+    }
+  ],
+  "packages/web/bin/lib/cli-control.ts": [
+    {
+      "hook": "cli-wait",
+      "why": "session messages --wait sent the whole wait as one request, and Node's fetch gives up after 300 seconds without response headers, so every wait over five minutes ended in 'fetch failed' while the session was still busy. A messages wait now goes out in slices under that limit and is sent again after a lost connection until its timeout."
+    },
+    {
+      "hook": "cli-control",
+      "why": "The CLI lists pending input, answers forms and one-time permissions, waits with bounded request slices and distinct outcomes, and reports waiting reasons without exposing reply actions to agents."
+    }
+  ],
+  "packages/web/bin/lib/cli-wait.ts": [
+    {
+      "hook": "cli-wait",
+      "why": "Runs a messages wait in slices under Node's 300-second header limit and retries lost connections with a short backoff until the whole timeout has passed."
+    }
+  ],
   "packages/web/server/DOCUMENTATION.md": [
     {
       "hook": "server-plugins",
@@ -683,12 +713,32 @@
     {
       "hook": "session-response-recovery",
       "why": "Session routes must send through the recovery admission gate, so the client takes the fetch it should use."
+    },
+    {
+      "hook": "cli-trust-error",
+      "why": "Nested worktrees may inherit a different executable configuration and require explicit folder trust. Preserve the refusal body and directory through SDK transport wrapping and default selection, so session create explains the safety requirement instead of a bare 403."
     }
   ],
   "packages/web/server/lib/openchamber-sessions/routes.ts": [
     {
+      "hook": "cli-selection",
+      "why": "Promptless session creation warms the configured model and agent inputs and applies the default selection before returning, so the first send needs no selection flags."
+    },
+    {
       "hook": "session-response-recovery",
       "why": "Archiving a session or continuing from it is new intent from the person, so it cancels that session's pending recovery first and refuses while the recovery's admission is uncertain."
+    },
+    {
+      "hook": "goal-steer",
+      "why": "A goal prompt sent to a session whose goal was still open replaced that goal's objective, so the original task and its order were gone from every later continuation. Send now keeps the open goal's objective and appends the prompt as a numbered steer before it installs the goal."
+    },
+    {
+      "hook": "goal-plan",
+      "why": "The first turn of a goal the server creates gets the same ordered plan in its goal reminder, so the stated order holds from the first step."
+    },
+    {
+      "hook": "goal-report",
+      "why": "The first turn's goal reminder names the session's folder in the same plain line as the continuations."
     }
   ],
   "packages/web/server/lib/opencode/DOCUMENTATION.md": [
@@ -853,6 +903,10 @@
   ],
   "packages/web/server/lib/server-plugins.ts": [
     {
+      "hook": "goal-outcome",
+      "why": "Preserves the optional forced continuation answer across plugin aggregation and types the completion-check input so completion guards reach the goal runtime; a plugin block still wins."
+    },
+    {
       "hook": "server",
       "why": "A build shipped under another name needs server-side behaviour of its own, such as extra variables for the managed OpenCode or a route of its own, without patching the server for each one."
     },
@@ -883,7 +937,43 @@
       "why": "A downstream build that wants a next-prompt suggestion after every reply, not only while requested work is unfinished, had no way to change the suggestion instructions short of editing the prompt. A server plugin may now register a suggestion style through registerSuggestionStyle on the plugin context; its suggestionRules() take the place of the suggestion instructions alone, while the recap, the JSON shape, the language rule, the suggestion switch and the runtime filters stay upstream's, and rules that throw or are not a non-empty list of text leave the built-in instructions. With no style registered the prompt is byte-identical."
     }
   ],
+  "packages/web/server/lib/session-goal/audit.ts": [
+    {
+      "hook": "goal-outcome",
+      "why": "Only user-only actions or product-changing choices block autonomous goals; implementation choices follow the objective and existing design docs and are recorded in the commit."
+    }
+  ],
+  "packages/web/server/lib/session-goal/DOWNSTREAM.md": [
+    {
+      "hook": "goal-outcome",
+      "why": "Documents completion review, bounded deferrals and tracked-change reminders, and the narrower user-only audit criteria."
+    },
+    {
+      "hook": "goal-shell-wait",
+      "why": "Upstream's goal module document stays as shipped, so where this build's goal runtime behaves differently is written in a document of its own beside it."
+    },
+    {
+      "hook": "goal-steer",
+      "why": "Records that a goal prompt sent to an open goal is appended as a steer instead of replacing the objective."
+    },
+    {
+      "hook": "goal-plan",
+      "why": "Records that the first turn and every continuation restate the objective's ordered plan."
+    },
+    {
+      "hook": "goal-report",
+      "why": "Records the report-based block reason and the working-folder line."
+    },
+    {
+      "hook": "goal-crossed",
+      "why": "On 26 Nov a goal settled as blocked on a question that had crossed into its session from another session's answer. The continuation review's answer may now say the turn took in such text (crossed); the runtime then asks the review before it settles a blocked verdict from its progress check and sends the review's note instead. Without a reviewer the flag is always false and upstream behaviour is unchanged."
+    }
+  ],
   "packages/web/server/lib/session-goal/continuation-review.ts": [
+    {
+      "hook": "goal-outcome",
+      "why": "Carries an optional completing input and explicit continue answer so a guard can veto premature completion or a deferral misclassified as a user blocker without changing behavior when no reviewer is installed."
+    },
     {
       "hook": "session-goal-review",
       "why": "The continuation review's timeout, answer parsing and failure handling live beside the goal runtime instead of in it, so the runtime grows by its call site only. Goal mode kept re-prompting a session whose turns looped (the same command 35 times, edits that changed nothing) and had no way for a build to look at a turn before the next nudge or to save work first. The runtime now asks the server plugins once, right before each continuation; a plugin may add a note to the prompt or have the goal settled as blocked with its reason through the existing settlement notification. Without a plugin that answers, the prompt and the loop are unchanged."
@@ -891,9 +981,35 @@
     {
       "hook": "session-goal-review",
       "why": "A build that saves work before each continuation needs to clean up when a goal completes or is cleared, so the runtime now tells server plugins (goalEnded) about those two endings. A review that timed out is no longer run alongside the next one for the same session, and a block from a review only settles a goal that is still the same, still active and not resumed during the review."
+    },
+    {
+      "hook": "goal-crossed",
+      "why": "On 26 Nov a goal settled as blocked on a question that had crossed into its session from another session's answer. The continuation review's answer may now say the turn took in such text (crossed); the runtime then asks the review before it settles a blocked verdict from its progress check and sends the review's note instead. Without a reviewer the flag is always false and upstream behaviour is unchanged."
+    }
+  ],
+  "packages/web/server/lib/session-goal/dispatch-goal.ts": [
+    {
+      "hook": "goal-steer",
+      "why": "Holds what a server-created goal adds at dispatch, the steered objective and the first-turn reminder with its folder and ordered plan, so the session routes file does not grow to carry them."
+    }
+  ],
+  "packages/web/server/lib/session-goal/ordered-plan.ts": [
+    {
+      "hook": "goal-plan",
+      "why": "Reads the first ordered list of steps in a goal objective and writes the ordered-plan block the reminder and the continuations carry."
+    }
+  ],
+  "packages/web/server/lib/session-goal/report-lines.ts": [
+    {
+      "hook": "goal-report",
+      "why": "Reads the 'Needs from the user' line of a goal report into the reason a blocked goal shows and notifies."
     }
   ],
   "packages/web/server/lib/session-goal/runtime.ts": [
+    {
+      "hook": "goal-outcome",
+      "why": "Consults the guard before complete settlement, reuses that review for continuation and respects forced continuation or block answers; checks the goal is still current after the review."
+    },
     {
       "hook": "session-response-recovery",
       "why": "Goal mode re-prompts a session on its own, so it holds off while a response recovery owns that session and rechecks right before it prompts."
@@ -905,6 +1021,34 @@
     {
       "hook": "session-goal-review",
       "why": "A build that saves work before each continuation needs to clean up when a goal completes or is cleared, so the runtime now tells server plugins (goalEnded) about those two endings. A review that timed out is no longer run alongside the next one for the same session, and a block from a review only settles a goal that is still the same, still active and not resumed during the review."
+    },
+    {
+      "hook": "goal-shell-wait",
+      "why": "A goal turn that said it would continue when its build returned was audited and nudged over that build, because only commands started in the current round held the audit. The runtime now waits for every running command of the session, from any round, within the existing 30-minute cap."
+    },
+    {
+      "hook": "goal-plan",
+      "why": "A fresh goal took the first unticked step of a task file instead of the order its objective named. Every continuation now restates the ordered plan the objective holds, with the rule that the next step is the first one in that list not yet done and verified."
+    },
+    {
+      "hook": "goal-report",
+      "why": "A goal the progress check found waiting on the person was settled with the generic reason 'waiting for user input', and continuations named no folder, so an agent whose conversation mentioned another repository ran git there. The block reason is now the report's own 'Needs from the user' line, and every continuation names the session's folder in one plain line."
+    },
+    {
+      "hook": "goal-crossed",
+      "why": "On 26 Nov a goal settled as blocked on a question that had crossed into its session from another session's answer. The continuation review's answer may now say the turn took in such text (crossed); the runtime then asks the review before it settles a blocked verdict from its progress check and sends the review's note instead. Without a reviewer the flag is always false and upstream behaviour is unchanged."
+    }
+  ],
+  "packages/web/server/lib/session-goal/steer.ts": [
+    {
+      "hook": "goal-steer",
+      "why": "Keeps an open goal's objective and appends a steer to it within the objective limit, and decides which goals a goal prompt steers instead of replacing."
+    }
+  ],
+  "packages/web/server/lib/session-goal/working-folder.ts": [
+    {
+      "hook": "goal-report",
+      "why": "Writes the one line that names a goal's working folder in its reminder and continuations."
     }
   ],
   "packages/web/server/lib/session-response-recovery/DOCUMENTATION.md": [
@@ -959,7 +1103,23 @@
       "why": "On a server whose only sign-in is a registered provider, sign out everywhere did nothing and a provider sign-out left that session's URL tokens usable; the reset now rotates the secret provider sessions are signed with (refused while OPENCODE_JWT_SECRET pins it) and clears URL tokens, and clearSession revokes the URL tokens of the session it ends."
     }
   ],
+  "packages/web/server/lib/event-stream/runtime.ts": [
+    {
+      "hook": "session-alerts",
+      "why": "Server plugins need local UI events such as settled goal metadata even with no browser connected. The broadcaster offers isolated synchronous subscriptions before client fanout; existing wire delivery is unchanged."
+    }
+  ],
+  "packages/web/server/lib/event-stream/DOWNSTREAM.md": [
+    {
+      "hook": "session-alerts",
+      "why": "Document the UI event subscription contract, lifecycle, compatibility and use of the existing notifications runtime."
+    }
+  ],
   "packages/web/server/runtime.ts": [
+    {
+      "hook": "session-alerts",
+      "why": "The plugin event hub only carries engine events. Expose the UI broadcaster subscription as events.subscribeUi so downstream alerts can observe goal metadata settlements without polling or changing the goal runtime."
+    },
     {
       "hook": "server",
       "why": "A build shipped under another name needs server-side behaviour of its own, such as extra variables for the managed OpenCode or a route of its own, without patching the server for each one."
@@ -1039,6 +1199,64 @@
     {
       "hook": "session-goal-review",
       "why": "A build that saves work before each continuation needs to clean up when a goal completes or is cleared, so the runtime now tells server plugins (goalEnded) about those two endings. A review that timed out is no longer run alongside the next one for the same session, and a block from a review only settles a goal that is still the same, still active and not resumed during the review."
+    }
+  ],
+  "packages/web/bin/lib/cli-args.ts": [
+    {
+      "hook": "cli-control",
+      "why": "The CLI lists pending input, answers forms and one-time permissions, waits with bounded request slices and distinct outcomes, and reports waiting reasons without exposing reply actions to agents."
+    }
+  ],
+  "packages/web/bin/lib/commands-session.ts": [
+    {
+      "hook": "cli-control",
+      "why": "The CLI lists pending input, answers forms and one-time permissions, waits with bounded request slices and distinct outcomes, and reports waiting reasons without exposing reply actions to agents."
+    }
+  ],
+  "packages/web/server/lib/openchamber-control/actions.ts": [
+    {
+      "hook": "cli-control",
+      "why": "The CLI lists pending input, answers forms and one-time permissions, waits with bounded request slices and distinct outcomes, and reports waiting reasons without exposing reply actions to agents."
+    }
+  ],
+  "packages/web/server/lib/openchamber-control/contracts.ts": [
+    {
+      "hook": "cli-control",
+      "why": "The CLI lists pending input, answers forms and one-time permissions, waits with bounded request slices and distinct outcomes, and reports waiting reasons without exposing reply actions to agents."
+    }
+  ],
+  "packages/web/server/lib/openchamber-control/service.ts": [
+    {
+      "hook": "cli-control",
+      "why": "The CLI lists pending input, answers forms and one-time permissions, waits with bounded request slices and distinct outcomes, and reports waiting reasons without exposing reply actions to agents."
+    }
+  ],
+  "packages/web/server/lib/openchamber-control/DOWNSTREAM.md": [
+    {
+      "hook": "cli-control",
+      "why": "The CLI lists pending input, answers forms and one-time permissions, waits with bounded request slices and distinct outcomes, and reports waiting reasons without exposing reply actions to agents."
+    },
+    {
+      "hook": "cli-trust-error",
+      "why": "Nested worktrees may inherit a different executable configuration and require explicit folder trust. Preserve the refusal body and directory through SDK transport wrapping and default selection, so session create explains the safety requirement instead of a bare 403."
+    }
+  ],
+  "packages/web/server/lib/openchamber-control/error.ts": [
+    {
+      "hook": "cli-trust-error",
+      "why": "Nested worktrees may inherit a different executable configuration and require explicit folder trust. Preserve the refusal body and directory through SDK transport wrapping and default selection, so session create explains the safety requirement instead of a bare 403."
+    }
+  ],
+  "packages/web/server/lib/openchamber-sessions/DOWNSTREAM.md": [
+    {
+      "hook": "cli-trust-error",
+      "why": "Nested worktrees may inherit a different executable configuration and require explicit folder trust. Preserve the refusal body and directory through SDK transport wrapping and default selection, so session create explains the safety requirement instead of a bare 403."
+    }
+  ],
+  "packages/web/server/lib/openchamber-sessions/selection-inputs.ts": [
+    {
+      "hook": "cli-trust-error",
+      "why": "Nested worktrees may inherit a different executable configuration and require explicit folder trust. Preserve the refusal body and directory through SDK transport wrapping and default selection, so session create explains the safety requirement instead of a bare 403."
     }
   ]
 }

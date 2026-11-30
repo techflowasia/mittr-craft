@@ -42,6 +42,26 @@ describe('requestControlAction', () => {
   });
 });
 
+describe('a session messages wait', () => {
+  it.each(['session.messages', 'session.wait'])('%s asks again after the connection failed while busy, within the server hold limit', async (action) => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(requestJson).mockReset();
+      vi.mocked(requestJson)
+        .mockRejectedValueOnce(new TypeError('fetch failed', { cause: Object.assign(new Error('headers'), { code: 'UND_ERR_HEADERS_TIMEOUT' }) }))
+        .mockResolvedValueOnce({ response: { ok: true }, body: { sessionStatus: { type: 'idle' }, messages: [] } });
+      const pending = requestControlAction(3000, action, { sessionId: 'ses_a', directory: '/repo', wait: true, timeout: 600 });
+      await vi.advanceTimersByTimeAsync(5_000);
+      await expect(pending).resolves.toEqual({ sessionStatus: { type: 'idle' }, messages: [] });
+      const asked = vi.mocked(requestJson).mock.calls.map(([, , options]) => JSON.parse(options.body).input.timeout);
+      expect(asked).toHaveLength(2);
+      expect(asked.every((seconds) => seconds <= 240)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('resolveControlTimeoutMs', () => {
   it('keeps the short default HTTP timeout for instant control calls', () => {
     expect(resolveControlTimeoutMs({}, {})).toBeUndefined();

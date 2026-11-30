@@ -38,6 +38,8 @@ const resultDigest = (state) => {
   return createHash('sha256').update(normalised).digest('hex');
 };
 
+const TEST_COMMAND = /\b(?:test|tests|jest|vitest|pytest|mocha|rspec|phpunit)\b|\b(?:cargo|go|bun|npm|pnpm|yarn|deno) test\b/;
+
 const FAILING_OUTPUT = /\bFAIL(ED|URE)?\b|\b[1-9]\d* (failed|failing|fail)\b|\bnot ok \d|npm ERR!|\bError: /;
 
 const failedResult = (state) => {
@@ -77,6 +79,7 @@ export const summarizeTurn = (records) => {
   let failed = 0;
   let edits = 0;
   let noopEdits = 0;
+  let passedTests = 0;
   let changedFiles = false;
 
   for (const record of records) {
@@ -88,6 +91,7 @@ export const summarizeTurn = (records) => {
       if (status === 'error') failed += 1;
       if (part.name === 'edit') edits += 1;
       if (isNoopEdit(part)) noopEdits += 1;
+      if ((part.name === 'shell' || part.name === 'bash') && status === 'completed' && TEST_COMMAND.test(subjectOf(part.name, part.state?.input)) && !failedResult(part.state)) passedTests += 1;
       if (failedResult(part.state)) {
         const key = `${part.name}\u0000${stableJson(part.state?.input)}\u0000${resultDigest(part.state)}`;
         const count = (sinceChange.get(key) ?? 0) + 1;
@@ -106,7 +110,7 @@ export const summarizeTurn = (records) => {
     }
   }
 
-  return { calls, failed, edits, noopEdits, repeat, changedFiles };
+  return { calls, failed, edits, noopEdits, passedTests, repeat, changedFiles };
 };
 
 const repeatedCall = ({ tool, subject }) => {

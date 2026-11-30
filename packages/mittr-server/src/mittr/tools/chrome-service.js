@@ -13,7 +13,7 @@ import { chromeSessionName } from './chrome-control.js';
 import { NO_SCREENSHOT_DIRECTORY, imageOf, saveScreenshot, screenshotHint } from './screenshots.js';
 
 const DESCRIPTION_SENTENCES = Object.freeze([
-  [() => true, "Use a Chrome session that starts from the user's own Chrome profile, for sites the user is already signed in to in Chrome (Plane, Jira, internal tools) and for web work that should not take over MittrCraft's browser panel."],
+  [() => true, "Use a Chrome session from the user's own Chrome profile only for tasks that need a real logged-in browser page or the user asked for the browser. For reading public pages and checking a local server, use fetch, curl or the web tools instead."],
   [({ webTool }) => webTool, 'To look at the app being built, use openchamber_web instead.'],
   [({ doTask }) => doTask, 'Use one action per call: chrome.open a page, then either chrome.do with the goal to let MittrCraft work through the page step by step on its own (fastest for filling forms and clicking through flows), or chrome.snapshot to get refs and act on them yourself.'],
   [({ doTask }) => !doTask, 'Use one action per call: chrome.open a page, then chrome.snapshot to get refs and act on them yourself.'],

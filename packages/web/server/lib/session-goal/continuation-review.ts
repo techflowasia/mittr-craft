@@ -5,11 +5,14 @@ export interface ContinuationReviewInput {
   directory: string;
   goalId: string;
   resumed: boolean;
+  completing?: boolean;
 }
 
 export interface ContinuationReview {
   block: string;
   note: string;
+  crossed: boolean;
+  continue?: boolean;
 }
 
 export interface GoalEnd {
@@ -23,9 +26,9 @@ export type GoalEndListener = (input: GoalEnd) => Promise<void> | void;
 export type ContinuationReviewer = (input: ContinuationReviewInput) => Promise<Partial<ContinuationReview> | null | undefined> | Partial<ContinuationReview> | null | undefined;
 
 const REVIEW_TIMEOUT_MS = 30_000;
-const NO_REVIEW: ContinuationReview = { block: '', note: '' };
+const NO_REVIEW: ContinuationReview = { block: '', note: '', crossed: false };
 
-const answerSchema = z.object({ block: z.string().optional(), note: z.string().optional() }).nullish();
+const answerSchema = z.object({ block: z.string().optional(), note: z.string().optional(), crossed: z.boolean().optional(), continue: z.boolean().optional() }).nullish();
 
 export const createContinuationReview = (reviewer: ContinuationReviewer | null, timeoutMs = REVIEW_TIMEOUT_MS) => {
   const running = new Set<string>();
@@ -49,7 +52,9 @@ const settleReview = async (asked: ReturnType<ContinuationReviewer>, timeoutMs: 
   });
   try {
     const answer = answerSchema.parse(await Promise.race([asked, timeout]));
-    return { block: answer?.block?.trim() ?? '', note: answer?.note?.trim() ?? '' };
+    const result: ContinuationReview = { block: answer?.block?.trim() ?? '', note: answer?.note?.trim() ?? '', crossed: answer?.crossed === true };
+    if (answer?.continue === true) result.continue = true;
+    return result;
   } catch (error) {
     console.warn('[session-goal] continuation review failed:', error instanceof Error ? error.message : error);
     return NO_REVIEW;

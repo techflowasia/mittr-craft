@@ -40,6 +40,20 @@ Diagnostics select fields explicitly. They omit chat content, tool data, model a
 
 The budget is what the engine submitted, not proof of how it calculated that budget or of the gateway's private cap. Output equal to that budget is consistent with exhausting it, not conclusive attribution. The shim still stops at a length finish: usage in a later frame can be unavailable, even when the gateway supplied it. Null usage is insufficient evidence to assign the limit to either side. Diagnostics do not change limits, retries or stream delivery.
 
+## Answers that cross between sessions
+
+On 26 Nov 2026 two goal sessions ran at once on `mittr-1-0-terra`. Thirty-one times in one afternoon, and in both directions, an answer that one session had just received came back word for word as the opening of the other session's next answer, a few seconds later; the receiving session then worked on the other session's task and committed in the wrong repository. Each request leaves the shim on its own and the engine kept the sessions apart, so the text crossed beyond this machine. `answer-crossing.js` keeps it out of the wrong chat.
+
+The shim holds back the opening of every answer that carries a session id (`x-opencode-session-id`) until it no longer appears anywhere in the recent answers of every other session: those that finished in the last ten minutes (up to 100, each kept to its first 8,000 characters) and those still streaming. An answer counts as finished whenever its text reached the engine, also when the engine hung up after the tool calls, which it does on most tool turns. An opening found in another session's answer for 80 characters is crossed, and so is a whole answer of 40 characters or more found there. The shim drops it, asks Mittr again with the same request, up to three asks in all, and relays the first answer that does not cross. When all three cross, the stream ends with an `answer_crossed_sessions` error, the engine shows the turn as failed, and nothing of the other session's text reaches the chat. A complete (non-streamed) answer is checked the same way; a third crossing answers 502 with the same error. Each crossing is logged with the receiving session id and no answer text.
+
+The opening is looked for anywhere in the other answer, not only at its start: at 18:59 on 26 Nov a session's answer opened with the second half of the other session's question, from the middle of a word. The held part is a few characters for an ordinary answer and nothing for a tool call. A session repeating its own answer, a shorter answer and a request without a session id are never held. Known limit: a fork asked the same question right after its parent could produce the same opening and be asked again.
+
+When an answer ends, the shim also looks for another session's text further in: windows of 80 characters, every 40 characters, of the answer that just reached the engine. A run found there that the other session received first is recorded for the receiving session for two hours (`takeCrossings`). The goal guard takes these records at the end of each goal turn: a turn that took in another session's text goes on with a correction that quotes the text, instead of stopping on a question or "Needs from the user" line that came from it (see `src/goal-guard/DOCUMENTATION.md`).
+
+### Why the shim withholds the answer and not the platform
+
+The fix that stops the crossing belongs where the answers are made, and the platform's Responses path sends upstream no per-session key that could keep two sessions of one person apart. Until that is found and fixed there, the shim is the last place on this machine that sees every answer before it is stored in a session, so it is where a crossed answer can still be stopped.
+
 ## Provider lock placement
 
 The lock (`policies.js`) is written in two places. The managed config file (`OPENCODE_CONFIG`) carries it always. OpenCode 2.3 decides a `provider.use` rule by the first config file that names the provider, and it loads the global engine config folder before `OPENCODE_CONFIG` (order: system folder and macOS managed preferences, the global folder's `opencode.json` then `opencode.jsonc`, `OPENCODE_CONFIG`, project files, `OPENCODE_CONFIG_CONTENT`). An allow in the global `opencode.json` therefore outranked the managed lock; `scripts/mittr/probe-engine-v2.mjs --only P7` shows it on the real engine. So whenever the managed config is built with the switch off, the server also puts the lock (`deny *`, then `allow mittr`) as the last rules of the global `opencode.json`, where the later rule wins inside the file.
@@ -51,6 +65,26 @@ Our rules are removed wherever they are in the list, so another writer that appe
 The global file is touched only when the server's user config is the file the engine reads (`ownsEngineUserConfig`, the same condition as the default model); otherwise the server warns that the global file outranks the lock. When it cannot be read or written, the managed config still goes out, and the provider switch answers 500 with the stored value, as it does when the managed config could not be rewritten; the next config build tries again.
 
 The system folder (`/Library/Application Support/opencode`) and the managed preferences plist (`/Library/Managed Preferences/ai.opencode.managed.plist`) outrank the global folder, but both need an administrator or MDM, and `@opencode/server` 2.3.2 exposes no setting that moves the system folder. Documents that connected integrations and organisation (well-known) sign-ins supply also load before the global folder; this was not probed. An allow written into the global `opencode.json` after the last managed-config build stays effective until the next build rewrites the lock.
+
+## Where sessions live in the engine database
+
+The engine keeps its sessions in `opencode.db` in its data home: `~/.local/share/mittrcraft/engine/opencode/opencode.db` for the production layout before accounts, `~/.local/share/mittrcraft/engine/accounts/<account>/opencode/opencode.db` once an account is active (`XDG_DATA_HOME` of the engine env names the one in use). Since OpenCode 2.x, and so in 2.7.3:
+
+| Table | Holds |
+| --- | --- |
+| `session_v2` | One row per session: `id`, `directory`, `title`, `parent_id`, `metadata`, token and cost totals, `idle_outcome`, times. |
+| `session_message` | Every record of every session, in order (`session_id`, `seq`, `type`, `time_created`, `data`). `type` is `user`, `assistant`, `synthetic`, `compaction`, `idle`, `system` and a few switch records; an assistant record's text and tool calls are in `data`, under `content[]`. |
+| `session_part` | Created by the schema, written by nothing: empty. |
+| `session`, `message`, `part` | The 1.x tables. 2.x copied them into the tables above once and never writes them again, so they stop at the day of the upgrade (24 Nov 2026 20:56 on the production Mac). A new session has no row there. |
+
+Read the database only with the app quit or read-only, for example:
+
+```sh
+sqlite3 -readonly ~/.local/share/mittrcraft/engine/opencode/opencode.db \
+  "select seq, type, datetime(time_created/1000,'unixepoch','localtime'), substr(data,1,200) from session_message where session_id = 'ses_…' order by seq"
+```
+
+`idle_outcome` is the engine's own word for how the last turn ended (`succeeded` means it ended without an error), not whether the work succeeded: a goal's outcome is the goal's own status, `openchamber.goal.status` with `statusReason`, in the session's metadata (`json_extract(metadata, '$.openchamber.goal')` on `session_v2`).
 
 ## First start on OpenCode 2.3
 

@@ -1,0 +1,15 @@
+diff --git a/packages/web/server/lib/session-goal/report-lines.ts b/packages/web/server/lib/session-goal/report-lines.ts
+new file mode 100644
+index 000000000..5c1a00d37
+--- /dev/null
++++ b/packages/web/server/lib/session-goal/report-lines.ts
+@@ -0,0 +1,9 @@
++const NEEDS_LINE = /^\W*needs from (?:the )?user\W*?[:\-–]\s*(.+)$/im;
++const NOTHING = /^(?:nothing|none|no|n\/a)\b/i;
++const REASON_CHARS = 200;
++
++export const needsFromUser = (report: string) => {
++  const text = NEEDS_LINE.exec(report)?.[1]?.replace(/^[\s*_]+|[\s*_]+$/g, '') ?? '';
++  if (!text || NOTHING.test(text)) return null;
++  return `needs from you: ${text}`.slice(0, REASON_CHARS);
++};

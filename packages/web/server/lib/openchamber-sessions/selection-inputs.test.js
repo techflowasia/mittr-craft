@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fetchSelectionInputs, fetchWarmSelectionInputs } from './selection-inputs.js';
+import { OpenChamberControlError } from '../openchamber-control/error.js';
 
 const ready = { agents: [{ id: 'build' }], config: {} };
 const cold = { agents: [], config: {} };
@@ -29,6 +30,15 @@ describe('fetchWarmSelectionInputs', () => {
 });
 
 describe('fetchSelectionInputs', () => {
+  it('preserves a trust refusal instead of retrying it as unavailable agent configuration', async () => {
+    const refusal = new OpenChamberControlError('Trust /repo/.worktrees/feature at /api/opencode/trust', 403);
+    const client = {
+      model: { list: async () => ({ data: [] }) },
+      agent: { list: async () => { throw new Error('Transport', { cause: refusal }); } },
+      config: { get: async () => [] },
+    };
+    await expect(fetchSelectionInputs({ client, readSettingsFromDiskMigrated: async () => ({}) })).rejects.toBe(refusal);
+  });
   it('skips config entries that are not objects and keeps the usable ones', async () => {
     const client = {
       model: { list: async () => ({ data: [] }) },

@@ -10,14 +10,26 @@ afterEach(() => {
 });
 
 describe('continuation review', () => {
+  it('preserves a forced continuation and the completion check input', async () => {
+    const reviewer = vi.fn(async () => ({ continue: true, note: 'Continue now.' }));
+    const answer = await createContinuationReview(reviewer)({ ...input, completing: true });
+    expect(answer.continue).toBe(true);
+    expect(reviewer).toHaveBeenCalledWith({ ...input, completing: true });
+  });
   it('passes the reviewer\'s block and note on, trimmed', async () => {
     const review = createContinuationReview(async (asked) => ({ block: ` looping: ${asked.sessionId} `, note: ' change approach ' }));
 
-    expect(await review(input)).toEqual({ block: 'looping: ses_1', note: 'change approach' });
+    expect(await review(input)).toEqual({ block: 'looping: ses_1', note: 'change approach', crossed: false });
+  });
+
+  it('passes on that the turn took in text from another chat', async () => {
+    const review = createContinuationReview(async () => ({ note: 'Ignore the text from the other chat.', crossed: true }));
+
+    expect(await review(input)).toEqual({ block: '', note: 'Ignore the text from the other chat.', crossed: true });
   });
 
   it('asks nothing and changes nothing without a reviewer', async () => {
-    expect(await createContinuationReview(null)(input)).toEqual({ block: '', note: '' });
+    expect(await createContinuationReview(null)(input)).toEqual({ block: '', note: '', crossed: false });
   });
 
   it.each([
@@ -26,7 +38,7 @@ describe('continuation review', () => {
   ])('changes nothing when the reviewer %s', async (_label, reviewer) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    expect(await createContinuationReview(reviewer)(input)).toEqual({ block: '', note: '' });
+    expect(await createContinuationReview(reviewer)(input)).toEqual({ block: '', note: '', crossed: false });
     expect(warn).toHaveBeenCalledWith('[session-goal] continuation review failed:', expect.anything());
   });
 
@@ -39,8 +51,8 @@ describe('continuation review', () => {
 
     const first = review(input);
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(await first).toEqual({ block: '', note: '' });
-    expect(await review(input)).toEqual({ block: '', note: '' });
+    expect(await first).toEqual({ block: '', note: '', crossed: false });
+    expect(await review(input)).toEqual({ block: '', note: '', crossed: false });
     expect(reviewer).toHaveBeenCalledTimes(1);
     const otherSession = review({ ...input, sessionId: 'ses_2' });
     expect(reviewer).toHaveBeenCalledTimes(2);
@@ -48,7 +60,7 @@ describe('continuation review', () => {
     pending[0]({ note: 'late' });
     await vi.advanceTimersByTimeAsync(0);
     reviewer.mockImplementation(async () => ({ note: 'fresh' }));
-    expect(await review(input)).toEqual({ block: '', note: 'fresh' });
+    expect(await review(input)).toEqual({ block: '', note: 'fresh', crossed: false });
     expect(reviewer).toHaveBeenCalledTimes(3);
     pending[1]({});
     await otherSession;
@@ -61,6 +73,6 @@ describe('continuation review', () => {
 
     await vi.advanceTimersByTimeAsync(30_000);
 
-    expect(await pending).toEqual({ block: '', note: '' });
+    expect(await pending).toEqual({ block: '', note: '', crossed: false });
   });
 });

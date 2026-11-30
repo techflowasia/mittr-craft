@@ -25,3 +25,4 @@ export const noopEdit = (path, text) => toolPart('edit', { path, oldString: text
   error: { type: 'tool.execution', message: 'No changes to apply: oldString and newString are identical.' },
 });
 export const failed = (name, input) => toolPart(name, input, { error: { type: 'tool.execution', message: 'failed' } });
+export const say = (text) => ({ type: 'text', text });
