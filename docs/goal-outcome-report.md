@@ -36,6 +36,8 @@ The starting commit already fails upstream-touch at **170 files against a 75-fil
 
 Neutral-hook-tests retains one inherited product-name finding at `packages/electron/pairing-deep-link.test.mjs:53`. Brand assets are up to date. A packaged-app leak scan was not run; no packaged app was requested.
 
-The first root test run stopped at VS Code because inherited configuration changed its expected global config directory. The isolated root runner subsequently reproduced unrelated quote-popover readiness and JSON-tree browser timeouts. Resource-contended full package runs were stopped, then rerun at lower concurrency. Final full-web results are recorded in the handoff.
+The first root test run stopped at VS Code because inherited configuration changed its expected global config directory. The isolated root runner subsequently reproduced unrelated quote-popover readiness and JSON-tree browser timeouts, later cleared by the successful scripts stage. Resource-contended full package runs were stopped, then rerun at lower concurrency.
+
+The direct single-worker full-web run finished with **12,739 passed, 23 failed, 142 skipped tests** across **687 passed, 8 failed, 10 skipped files**. Rerunning all eight failing files with the repository's isolated environment cleared 22 failures (**71 passed, 1 failed**). The remaining project-context panel failure at `packages/web/server/lib/project-context/panel.test.jsx:267` also reproduces standalone in isolation. Its test, store and component are unchanged from the starting commit; the fixture drops the optional todo-change argument and the store's no-change failure path schedules a reload that can clear the expected error. No unrelated test or implementation was altered. An isolated full-web run is pending.
 
 All changes stayed in this worktree. No other lane-owned source files changed. No push, stash or hook bypass.
