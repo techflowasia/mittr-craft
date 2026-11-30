@@ -1,6 +1,6 @@
-import { checkpointLine, recordCheckpoint, removeCheckpoints, sweepCheckpoints } from './checkpoints.js';
+import { checkpointLine, recordCheckpoint, removeCheckpoints, sweepCheckpoints, worktreeState as readWorktreeState } from './checkpoints.js';
 import { loopSigns, summarizeTurn } from './loop-signs.js';
-import { stopStatement } from './stop-report.js';
+import { deferralStatement, stopStatement } from './stop-report.js';
 import { createTurnReader } from './turn-reader.js';
 
 const REASON_CHARS = 200;
@@ -40,6 +40,8 @@ export const createGoalGuard = ({
   notify = async () => {},
   isWorking = async () => null,
   worktreeState = async () => null,
+  trackedChanges = (directory) => readWorktreeState({ directory, trackedOnly: true }),
+  requireCleanWorktree = () => process.env.MITTRCRAFT_GOAL_REQUIRE_CLEAN_WORKTREE !== '0',
   takeCrossings = () => [],
   now = Date.now,
   watchEveryMs = WATCH_EVERY_MS,
@@ -97,20 +99,20 @@ export const createGoalGuard = ({
     const known = sessions.get(sessionId);
     const state = known?.goalId === goalId
       ? known
-      : { goalId, directory: '', turnKey: null, answer: null, warning: '', stalledTurns: 0, head: null, tree: null, lastProgressAt: now(), stallNotified: false, worktree: null };
+      : { goalId, directory: '', turnKey: null, answer: null, warning: '', stalledTurns: 0, head: null, tree: null, lastProgressAt: now(), stallNotified: false, worktree: null, deferrals: 0, commitReminders: 0, completing: false };
     sessions.delete(sessionId);
     sessions.set(sessionId, state);
     if (sessions.size > TRACKED_SESSIONS) sessions.delete(sessions.keys().next().value);
     return state;
   };
 
-  const review = async ({ sessionId, directory, goalId, resumed }) => {
+  const review = async ({ sessionId, directory, goalId, resumed, completing = false }) => {
     const state = stateFor(sessionId, goalId);
     const turn = await readTurn(sessionId).catch((error) => {
       logger.warn(`[mittr] goal loop check could not read the turn of ${sessionId}:`, errorText(error));
       return null;
     });
-    if (!resumed && turn && turn.key === state.turnKey && state.answer) return state.answer;
+    if (!resumed && turn && turn.key === state.turnKey && state.completing === completing && state.answer) return state.answer;
 
     if (directory) {
       state.directory = directory;
@@ -135,6 +137,7 @@ export const createGoalGuard = ({
     let warning = '';
     let answer = null;
     const stopped = turn ? stopStatement(turn.records) : null;
+    const deferred = turn ? deferralStatement(turn.records) : null;
     const crossings = (() => {
       try {
         return takeCrossings(sessionId) ?? [];
@@ -146,9 +149,20 @@ export const createGoalGuard = ({
     if (crossings.length > 0) {
       logger.warn(`[mittr] goal of ${sessionId} took in text from ${crossings.map((crossing) => crossing.from).join(', ')}; going on with a correction`);
       answer = { crossed: true, note: [correctionFor(crossings), checkpointLine(saved?.refs ?? [], saved?.newFiles)].filter(Boolean).join('\n\n') };
+    } else if (completing && directory && await requireCleanWorktree() && await trackedChanges(directory).catch(() => null) === true) {
+      answer = state.commitReminders++ < 2
+        ? { continue: true, note: 'Commit or revert the tracked changes before finishing. Do not discard changes you did not make.' }
+        : { block: 'uncommitted changes' };
     } else if (resumed) {
       state.warning = '';
       state.stalledTurns = 0;
+    } else if (deferred) {
+      if (state.deferrals++ < 3) answer = { continue: true, note: `Continue now: ${deferred}` };
+      else {
+        answer = { block: `deferred work: ${deferred}`.slice(0, REASON_CHARS) };
+        await notify({ sessionId, directory, title: 'Goal blocked on deferred work', body: answer.block })
+          .catch((error) => logger.warn(`[mittr] could not send the deferred-goal notice for ${sessionId}:`, errorText(error)));
+      }
     } else if (stopped) {
       answer = { block: `agent stopped: ${stopped}`.slice(0, REASON_CHARS) };
     } else if (summary) {
@@ -162,6 +176,7 @@ export const createGoalGuard = ({
     answer ??= { note: [warning, checkpointLine(saved?.refs ?? [], saved?.newFiles)].filter(Boolean).join('\n\n') };
     if (turn) {
       state.turnKey = turn.key;
+      state.completing = completing;
       state.answer = answer;
     }
     if (!answer.block) await checkStall(sessionId, state);

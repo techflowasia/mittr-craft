@@ -9,6 +9,68 @@ const SESSION = 'ses_1';
 const input = (extra = {}) => ({ sessionId: SESSION, directory: '/repo', goalId: 'goal_1', resumed: false, ...extra });
 const silent = { warn: () => {} };
 
+test('deferrals force three continuations per goal, cache one turn, then notify and block', async () => {
+  let key = 0;
+  const notices = [];
+  const guard = createGoalGuard({
+    logger: silent, watchEveryMs: 0, probe: async () => null, sweep: async () => {},
+    readTurn: async () => ({ key, records: [step(say("I'll continue with the remaining tests."))] }),
+    notify: async (notice) => { notices.push(notice); },
+  });
+  for (key = 0; key < 3; key += 1) {
+    const answer = await guard.review(input());
+    assert.equal(answer.continue, true);
+    assert.match(answer.note, /^Continue now: .*remaining tests/);
+    assert.deepEqual(await guard.review(input()), answer);
+  }
+  assert.match((await guard.review(input())).block, /^deferred work:/);
+  assert.equal(notices.length, 1);
+  assert.match(notices[0].body, /remaining tests/);
+  assert.equal((await guard.review(input({ goalId: 'goal_2' }))).continue, true);
+});
+
+test('completion requires tracked changes to be committed, with two reminders then blocked', async () => {
+  let key = 0;
+  let dirty = true;
+  const guard = createGoalGuard({
+    logger: silent, watchEveryMs: 0, probe: async () => null, sweep: async () => {},
+    readTurn: async () => ({ key, records: [step(say('Done.'))] }),
+    trackedChanges: async () => dirty,
+  });
+  const asked = input({ completing: true });
+  for (key = 0; key < 2; key += 1) {
+    const answer = await guard.review(asked);
+    assert.equal(answer.continue, true);
+    assert.match(answer.note, /Commit or revert the tracked changes before finishing/);
+    assert.deepEqual(await guard.review(asked), answer);
+  }
+  assert.equal((await guard.review(asked)).block, 'uncommitted changes');
+  key += 1;
+  dirty = false;
+  assert.equal((await guard.review(asked)).continue, undefined);
+});
+
+test('the clean-worktree check is completion-only and can be disabled', async () => {
+  for (const [completing, enabled] of [[false, true], [true, false]]) {
+    const guard = createGoalGuard({
+      logger: silent, watchEveryMs: 0, probe: async () => null, sweep: async () => {},
+      readTurn: async () => ({ key: 'done', records: [step(say('Done.'))] }),
+      trackedChanges: async () => { throw new Error('must not check'); },
+      requireCleanWorktree: () => enabled,
+    });
+    assert.deepEqual(await guard.review(input({ completing })), { note: '' });
+  }
+});
+
+test('resuming cannot complete with tracked changes still uncommitted', async () => {
+  const guard = createGoalGuard({
+    logger: silent, watchEveryMs: 0, probe: async () => null, sweep: async () => {},
+    readTurn: async () => ({ key: 'done', records: [step(say('Done.'))] }),
+    trackedChanges: async () => true,
+  });
+  assert.equal((await guard.review(input({ resumed: true, completing: true }))).continue, true);
+});
+
 const loopingTurn = (key) => {
   const records = [];
   for (let index = 0; index < 4; index += 1) records.push(step(shell('npx jest lead.spec.ts', 'FAIL lead.spec.ts\nTests: 1 failed', 1), { start: 't0', end: 't0' }));
