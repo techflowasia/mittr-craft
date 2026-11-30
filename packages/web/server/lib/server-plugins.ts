@@ -34,6 +34,12 @@ const goalContinuationAnswerSchema = z.object({ block: z.string().optional(), no
 
 type GoalContinuationAnswer = z.infer<typeof goalContinuationAnswerSchema>;
 
+interface GoalContinuationResult {
+  block: string;
+  note: string;
+  continue?: boolean;
+}
+
 interface ServerPluginHooks {
   engineEnv?: () => EngineEnvironment | Promise<EngineEnvironment>;
   managedConfig?: () => EngineConfig | Promise<EngineConfig>;
@@ -149,7 +155,7 @@ export const loadServerPlugins = async <Context extends ServerPluginContext>({ s
         const note = answer?.note?.trim();
         if (note) notes.push(note);
       }
-      const result: { block: string; note: string; continue?: boolean } = { block: '', note: notes.join('\n\n') };
+      const result: GoalContinuationResult = { block: '', note: notes.join('\n\n') };
       if (forceContinuation) result.continue = true;
       return result;
     },
