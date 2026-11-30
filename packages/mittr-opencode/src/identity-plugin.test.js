@@ -71,7 +71,7 @@ test('every system part loses the engine introduction, and none still introduces
   hooks.get('compaction')(o);
   const sent = o.system.map((part) => part.text).join('\n');
   assert.doesNotMatch(sent, /You are (an AI agent running in )?open ?code/i);
-  assert.ok(o.system.some((part) => part.text === identityLine('MittrCraft')));
+  assert.equal(o.system.filter((part) => part.text === identityLine('MittrCraft')).length, 1);
   assert.equal(o.system[3].text, 'Project rules.');
 });
 
