@@ -127,3 +127,13 @@ test('a later idle turn emits again and changes to the same settled goal do not 
   assert.equal(bodies.filter((body) => body.event === 'session.idle').length, 2);
   assert.equal(bodies.filter((body) => body.event === 'goal.completed').length, 1);
 });
+
+test('the UI status mirror does not duplicate an engine idle alert', async () => {
+  const listeners = [];
+  let count = 0;
+  const sender = alerts.createSessionEvents(options({ events: { subscribe: (fn) => { listeners.push(fn); }, subscribeUi: (fn) => { listeners.push(fn); } }, post: async () => { count++; } }));
+  listeners[0]({ translated: () => [{ type: 'session.status', properties: { sessionID: 'ses_1', status: { type: 'idle' } } }] });
+  listeners[1]({ type: 'openchamber:session-status', properties: { sessionID: 'ses_1', status: 'idle' } });
+  await sender.flush();
+  assert.equal(count, 1);
+});

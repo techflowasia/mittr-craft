@@ -137,7 +137,9 @@ export function createSessionEvents({ readSettings, readSecret, events, resolveS
     if (event.spaceId) return;
     for (const input of event.translated?.() ?? []) take(input, event.directory);
   });
-  const unsubscribeUi = events?.subscribeUi?.((event) => { take(event); });
+  const unsubscribeUi = events?.subscribeUi?.((event) => {
+    if (event?.type === 'openchamber:session-metadata') take(event);
+  });
   return {
     send,
     flush: () => Promise.all([...running]),
