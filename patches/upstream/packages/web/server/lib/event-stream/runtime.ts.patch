@@ -1,0 +1,40 @@
+diff --git a/packages/web/server/lib/event-stream/runtime.ts b/packages/web/server/lib/event-stream/runtime.ts
+index 2b856e51e..46549f443 100644
+--- a/packages/web/server/lib/event-stream/runtime.ts
++++ b/packages/web/server/lib/event-stream/runtime.ts
+@@ -30,6 +30,10 @@ export interface GlobalUiEventBroadcasterOptions<SseClient> {
+   writeSseEvent: <Payload>(res: SseClient, payload: Payload, serializedPayload: string | undefined) => void;
+ }
+ 
++interface UiEventListener {
++  <Payload>(payload: Payload): void;
++}
++
+ export interface MessageStreamWsRuntimeOptions extends UpstreamConnection, Omit<BridgeOptions, 'heartbeatIntervalMs'> {
+   server: Pick<Server, 'on' | 'off'>;
+   uiAuthController?: Partial<Pick<ReturnType<typeof createUiAuth>, 'enabled' | 'ensureSessionToken'>> | null;
+@@ -46,7 +50,11 @@ export function createGlobalUiEventBroadcaster<SseClient>({
+   wsClients,
+   writeSseEvent,
+ }: GlobalUiEventBroadcasterOptions<SseClient>) {
+-  return <Payload>(payload: Payload, options: EventRouting = {}) => {
++  const subscribers = new Set<UiEventListener>();
++  const broadcast = <Payload>(payload: Payload, options: EventRouting = {}) => {
++    for (const subscriber of subscribers) {
++      try { subscriber(payload); } catch { void 0; }
++    }
+     const hasSseClients = sseClients.size > 0;
+     const hasWsClients = wsClients.size > 0;
+     if (!hasSseClients && !hasWsClients) {
+@@ -77,6 +85,11 @@ export function createGlobalUiEventBroadcaster<SseClient>({
+       }
+     }
+   };
++  broadcast.subscribe = (subscriber: UiEventListener) => {
++    subscribers.add(subscriber);
++    return () => { subscribers.delete(subscriber); };
++  };
++  return broadcast;
+ }
+ 
+ export function createMessageStreamWsRuntime({
