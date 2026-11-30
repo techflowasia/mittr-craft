@@ -1,0 +1,39 @@
+diff --git a/packages/web/bin/lib/cli-args.ts b/packages/web/bin/lib/cli-args.ts
+index 16e35015b..14cf6a451 100644
+--- a/packages/web/bin/lib/cli-args.ts
++++ b/packages/web/bin/lib/cli-args.ts
+@@ -44,6 +44,10 @@ export interface CliOptions {
+   task: string | undefined;
+   targetSession: string | undefined;
+   session: string | undefined;
++  form?: string;
++  value?: string;
++  permission?: string;
++  decision?: string;
+   message: string | undefined;
+   prompt: string | undefined;
+   model: string | undefined;
+@@ -147,6 +151,7 @@ const COMMAND_OWNED_FLAGS = new Map([
+   ['role', SESSION], ['last', SESSION], ['last-assistant', SESSION], ['wait', SESSION], ['timeout', SESSION],
+   ['with-status', SESSION], ['worktree', SESSION], ['branch', SESSION], ['start-ref', SESSION], ['base', SESSION],
+   ['upstream', SESSION], ['no-upstream', SESSION], ['title', SESSION],
++  ['form', SESSION], ['value', SESSION], ['permission', SESSION], ['decision', SESSION],
+   ['session', SESSION_OR_SCHEDULE], ['message', SESSION_OR_SCHEDULE], ['prompt', SESSION_OR_SCHEDULE],
+   ['model', SESSION_OR_SCHEDULE], ['agent', SESSION_OR_SCHEDULE], ['variant', SESSION_OR_SCHEDULE],
+   ['goal', SESSION_OR_SCHEDULE], ['goal-token-budget', SESSION_OR_SCHEDULE], ['project', SESSION_OR_SCHEDULE],
+@@ -402,6 +407,15 @@ function parseArgs(argv: string[] = process.argv.slice(2)) {
+         options.session = value !== undefined ? value : options.session;
+         break;
+       }
++      case 'form':
++      case 'value':
++      case 'permission':
++      case 'decision': {
++        const { value, nextIndex } = consumeValue(i, inlineValue);
++        i = nextIndex;
++        if (value !== undefined) options[name] = value;
++        break;
++      }
+       case 'message': {
+         const { value, nextIndex } = consumeValue(i, inlineValue);
+         i = nextIndex;

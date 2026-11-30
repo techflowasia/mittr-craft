@@ -1,0 +1,32 @@
+diff --git a/packages/web/server/lib/openchamber-control/contracts.ts b/packages/web/server/lib/openchamber-control/contracts.ts
+index 975e98149..362516e2e 100644
+--- a/packages/web/server/lib/openchamber-control/contracts.ts
++++ b/packages/web/server/lib/openchamber-control/contracts.ts
+@@ -8,7 +8,15 @@ export interface PendingPermission {
+   id?: JsonValue | undefined;
+ }
+ 
+-export type PublicSessionStatus = { type: 'idle' | 'waiting' | 'busy' };
++export interface PendingSessionRequest {
++  kind: 'form' | 'permission' | 'page';
++  id: string;
++  title: string;
++  question?: string;
++  fields?: unknown[];
++}
++
++export type PublicSessionStatus = { type: 'idle' | 'waiting' | 'busy'; reason?: PendingSessionRequest };
+ 
+ export interface SessionStatusResult extends Pick<SessionActionResult, 'sessionId' | 'directory'> {
+   sessionStatus: PublicSessionStatus;
+@@ -32,6 +40,10 @@ export interface SessionControlExecute {
+ }
+ 
+ export interface ControlInput {
++  formId?: unknown;
++  permissionId?: unknown;
++  decision?: unknown;
++  message?: unknown;
+   name?: unknown;
+   title?: unknown;
+   model?: unknown;

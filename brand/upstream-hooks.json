@@ -609,12 +609,20 @@
     {
       "hook": "cli-wait",
       "why": "Upstream's CLI module document stays as shipped, so where this build's CLI behaves differently is written in a document of its own beside it."
+    },
+    {
+      "hook": "cli-control",
+      "why": "The CLI lists pending input, answers forms and one-time permissions, waits with bounded request slices and distinct outcomes, and reports waiting reasons without exposing reply actions to agents."
     }
   ],
   "packages/web/bin/lib/cli-control.ts": [
     {
       "hook": "cli-wait",
       "why": "session messages --wait sent the whole wait as one request, and Node's fetch gives up after 300 seconds without response headers, so every wait over five minutes ended in 'fetch failed' while the session was still busy. A messages wait now goes out in slices under that limit and is sent again after a lost connection until its timeout."
+    },
+    {
+      "hook": "cli-control",
+      "why": "The CLI lists pending input, answers forms and one-time permissions, waits with bounded request slices and distinct outcomes, and reports waiting reasons without exposing reply actions to agents."
     }
   ],
   "packages/web/bin/lib/cli-wait.ts": [
@@ -1145,6 +1153,42 @@
     {
       "hook": "session-goal-review",
       "why": "A build that saves work before each continuation needs to clean up when a goal completes or is cleared, so the runtime now tells server plugins (goalEnded) about those two endings. A review that timed out is no longer run alongside the next one for the same session, and a block from a review only settles a goal that is still the same, still active and not resumed during the review."
+    }
+  ],
+  "packages/web/bin/lib/cli-args.ts": [
+    {
+      "hook": "cli-control",
+      "why": "The CLI lists pending input, answers forms and one-time permissions, waits with bounded request slices and distinct outcomes, and reports waiting reasons without exposing reply actions to agents."
+    }
+  ],
+  "packages/web/bin/lib/commands-session.ts": [
+    {
+      "hook": "cli-control",
+      "why": "The CLI lists pending input, answers forms and one-time permissions, waits with bounded request slices and distinct outcomes, and reports waiting reasons without exposing reply actions to agents."
+    }
+  ],
+  "packages/web/server/lib/openchamber-control/actions.ts": [
+    {
+      "hook": "cli-control",
+      "why": "The CLI lists pending input, answers forms and one-time permissions, waits with bounded request slices and distinct outcomes, and reports waiting reasons without exposing reply actions to agents."
+    }
+  ],
+  "packages/web/server/lib/openchamber-control/contracts.ts": [
+    {
+      "hook": "cli-control",
+      "why": "The CLI lists pending input, answers forms and one-time permissions, waits with bounded request slices and distinct outcomes, and reports waiting reasons without exposing reply actions to agents."
+    }
+  ],
+  "packages/web/server/lib/openchamber-control/service.ts": [
+    {
+      "hook": "cli-control",
+      "why": "The CLI lists pending input, answers forms and one-time permissions, waits with bounded request slices and distinct outcomes, and reports waiting reasons without exposing reply actions to agents."
+    }
+  ],
+  "packages/web/server/lib/openchamber-control/DOWNSTREAM.md": [
+    {
+      "hook": "cli-control",
+      "why": "The CLI lists pending input, answers forms and one-time permissions, waits with bounded request slices and distinct outcomes, and reports waiting reasons without exposing reply actions to agents."
     }
   ]
 }

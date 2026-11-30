@@ -1,0 +1,109 @@
+diff --git a/packages/web/server/lib/openchamber-control/service.ts b/packages/web/server/lib/openchamber-control/service.ts
+index 9f8551e91..bd2b95f3f 100644
+--- a/packages/web/server/lib/openchamber-control/service.ts
++++ b/packages/web/server/lib/openchamber-control/service.ts
+@@ -24,7 +24,7 @@ import type { SessionInfo, ModelInfo, SessionListInput, PermissionReplyInput, Se
+ import type { ControlClient } from './opencode-client.js';
+ import type { FormValues } from './form-answer.js';
+ import type { PageAnswerInput } from './render-page.js';
+-import type { ControlInput, PendingPermission, PublicSessionStatus, SessionMessagesResult, SessionStatusResult, StoredSessionMetadata } from './contracts.js';
++import type { ControlInput, PendingPermission, PendingSessionRequest, PublicSessionStatus, SessionMessagesResult, SessionStatusResult, StoredSessionMetadata } from './contracts.js';
+ import type { ControlErrorFields } from './error.js';
+ import type { createOpenChamberSessionService } from '../openchamber-sessions/routes.js';
+ import type { createScheduledTaskService } from '../scheduled-tasks/service.js';
+@@ -682,18 +682,39 @@ export const createOpenChamberControlService = (dependencies: ControlDependencie
+     return Object.fromEntries(Object.entries(statuses).filter(([id]) => !isHiddenSession(id)));
+   };
+ 
+-  const isWaitingForUser = async (sessionID: string | undefined) => {
++  const pendingSessionRequests = async (sessionID: string | undefined): Promise<PendingSessionRequest[]> => {
+     const pending = readPendingRequests()[String(sessionID)];
+-    if (!pending) return false;
+-    if (pending.forms.length > 0 || pending.pages.length > 0) return true;
++    if (!pending) return [];
+     const answered = await Promise.all(pending.permissions.map((permission) =>
+       isPermissionAutoAnswered(sessionID, permission.directory, permission.id)));
+-    return answered.includes(false);
++    const result: PendingSessionRequest[] = [];
++    const append = (kind: PendingSessionRequest['kind'], values: unknown[]) => {
++      for (const value of values) {
++        if (!isRecord(value)) continue;
++        const id = asNonEmptyString(value.id);
++        if (!id) continue;
++        const fields = Array.isArray(value.fields) ? value.fields : undefined;
++        const first = fields?.find(isRecord);
++        const title = asNonEmptyString(value.title) || asNonEmptyString(value.message) || asNonEmptyString(value.action) || kind;
++        const item: PendingSessionRequest = { kind, id, title };
++        if (kind === 'form') {
++          item.question = asNonEmptyString(first?.description) || asNonEmptyString(first?.title) || title;
++          if (fields) item.fields = fields;
++        }
++        result.push(item);
++      }
++    };
++    append('form', pending.forms);
++    append('permission', pending.permissions.filter((_, index) => !answered[index]));
++    append('page', pending.pages);
++    return result;
+   };
+ 
+   const asPublicStatus = async (statuses: Awaited<ReturnType<typeof activeSessions>>, sessionID: string | undefined): Promise<PublicSessionStatus> => {
+     if (!statuses[String(sessionID)]) return { type: 'idle' };
+-    return await isWaitingForUser(sessionID) ? { type: 'waiting' } : { type: 'busy' };
++    const [reason] = await pendingSessionRequests(sessionID);
++    if (reason) return { type: 'waiting', reason };
++    return { type: 'busy' };
+   };
+ 
+   const sessionStatus = async (client: ControlClient, sessionID: string) => asPublicStatus(await activeSessions(client), sessionID);
+@@ -1287,6 +1308,9 @@ export const createOpenChamberControlService = (dependencies: ControlDependencie
+       if (!CONTROL_ACTIONS.has(action)) {
+         throw new OpenChamberControlError(`Unsupported OpenChamber action: ${action || 'missing'}`, 400);
+       }
++      if ((action === 'session.answer' || action === 'session.permit') && options.contextSessionId) {
++        throw new OpenChamberControlError('Only the user may answer session requests', 403);
++      }
+       if (OPENCHAMBER_KNOWLEDGE_ACTIONS.includes(action)) {
+         return await knowledgeActions.execute(action, input, contextDirectory, options.contextSessionId);
+       }
+@@ -1503,6 +1527,40 @@ export const createOpenChamberControlService = (dependencies: ControlDependencie
+           || await resolveReadDirectory(input, contextDirectory);
+         const client = await getClient(directory);
+         if (!directory) throw new OpenChamberControlError('directory is required', 400);
++        if (action === 'session.pending' || action === 'session.wait') {
++          await assertSessionExists(client, sessionID);
++          if (action === 'session.pending') return { sessionId: sessionID, directory, pending: await pendingSessionRequests(sessionID) };
++          return { sessionId: sessionID, directory, sessionStatus: await waitForIdle({ client, sessionID, directory, timeoutMs: normalizeWaitTimeoutMs(input.timeout), requireActivity: false, startedAt: now(), signal: options.signal }) };
++        }
++        if (action === 'session.permit') {
++          const requestID = asNonEmptyString(input.permissionId);
++          if (!requestID) throw new OpenChamberControlError('permissionId is required', 400);
++          if (input.decision !== 'allow' && input.decision !== 'reject') throw new OpenChamberControlError('decision must be allow or reject', 400);
++          await assertSessionExists(client, sessionID);
++          const reply: PermissionReply = { sessionID, requestID, decision: input.decision === 'allow' ? 'once' : 'reject' };
++          const message = asNonEmptyString(input.message);
++          if (message) reply.message = message;
++          try { await client.permission.reply(reply); } catch (error) { throw asAnswerError(error); }
++          return { sessionId: sessionID, directory, permissionId: requestID, decision: input.decision };
++        }
++        if (action === 'session.answer') {
++          const formID = asNonEmptyString(input.formId);
++          if (!formID) throw new OpenChamberControlError('formId is required', 400);
++          if (input.value === undefined) throw new OpenChamberControlError('value is required', 400);
++          await assertSessionExists(client, sessionID);
++          try {
++            const form = await client.session.form.get({ sessionID, formID });
++            const fields = form.fields;
++            let values: FormValues;
++            if (isRecord(input.value)) values = input.value;
++            else {
++              if (fields.length !== 1 || !fields[0]) throw new OpenChamberControlError('A multi-field form requires a JSON object keyed by field', 400);
++              values = { [fields[0].key]: input.value };
++            }
++            await client.session.form.reply({ sessionID, formID, answer: completeFormAnswer(fields, values) });
++          } catch (error) { throw asAnswerError(error); }
++          return { sessionId: sessionID, directory, formId: formID, answered: true };
++        }
+         if (action === 'session.status') {
+           await assertSessionExists(client, sessionID);
+           return { sessionId: sessionID, directory, sessionStatus: await sessionStatus(client, sessionID) } satisfies SessionStatusResult;

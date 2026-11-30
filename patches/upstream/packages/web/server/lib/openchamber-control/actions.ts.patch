@@ -1,0 +1,15 @@
+diff --git a/packages/web/server/lib/openchamber-control/actions.ts b/packages/web/server/lib/openchamber-control/actions.ts
+index 3984469b1..6f887cffe 100644
+--- a/packages/web/server/lib/openchamber-control/actions.ts
++++ b/packages/web/server/lib/openchamber-control/actions.ts
+@@ -9,6 +9,10 @@ export const OPENCHAMBER_CONTROL_ACTION_DEFINITIONS = Object.freeze([
+   { action: 'session.send', title: 'Send a prompt', description: 'New prompt to sessionId' },
+   { action: 'session.fork', title: 'Fork a session', description: 'Fork sessionId at messageId; prompt optional' },
+   { action: 'session.status', title: 'Check session status', description: 'Status of sessionId: busy, idle, or waiting when it cannot go on until the user answers it. An unknown id is an error' },
++  { action: 'session.pending', title: 'List pending requests', description: 'Forms, permissions and pages waiting on the user in sessionId', agentExposed: false },
++  { action: 'session.answer', title: 'Answer a form', description: 'Requires sessionId, formId and value (a single field value or object keyed by field)', agentExposed: false },
++  { action: 'session.permit', title: 'Answer a permission', description: 'Requires sessionId, permissionId and decision allow or reject; optional message', agentExposed: false },
++  { action: 'session.wait', title: 'Wait for a session', description: 'Wait until sessionId is idle or needs user input; optional timeout in seconds', agentExposed: false },
+   { action: 'session.messages', title: 'Read session messages', description: 'Text messages and sessionStatus of sessionId' },
+   { action: 'session.moveToWorktree', title: 'Move a session into a new worktree', description: 'Move sessionId (default: this session) and its carry files into a new worktree, made the way the New worktree dialog makes one; requires worktree. Nothing moves when carry cannot be applied; directory is ignored' },
+   { action: 'session.link', title: 'Link a change or issue to a session', description: 'Add link to sessionId (default: this session); the same link again updates its title' },

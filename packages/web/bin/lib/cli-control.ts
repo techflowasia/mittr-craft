@@ -23,7 +23,7 @@ export const resolveControlTimeoutMs = (input: ControlInput | null | undefined, 
 };
 
 export const requestControlAction = async (port: number, action: string, input: ControlInput, options: JsonRequestOptions = {}) => {
-  if (action !== 'session.messages' || input?.wait !== true || options.timeoutMs !== undefined) return requestControlActionOnce(port, action, input, options);
+  if (!['session.messages', 'session.wait'].includes(action) || input?.wait !== true || options.timeoutMs !== undefined) return requestControlActionOnce(port, action, input, options);
   const timeoutSeconds = Number(input.timeout) > 0 ? Number(input.timeout) : DEFAULT_WAIT_TIMEOUT_SECONDS;
   return waitWithRetries({ timeoutSeconds, attempt: (slice) => requestControlActionOnce(port, action, { ...input, timeout: slice }, options) });
 };
