@@ -1,9 +1,9 @@
 diff --git a/packages/web/server/lib/server-plugins.ts b/packages/web/server/lib/server-plugins.ts
 new file mode 100644
-index 000000000..9c0dfac0b
+index 000000000..704aa3c82
 --- /dev/null
 +++ b/packages/web/server/lib/server-plugins.ts
-@@ -0,0 +1,188 @@
+@@ -0,0 +1,199 @@
 +import path from 'node:path';
 +import { pathToFileURL } from 'node:url';
 +
@@ -27,6 +27,7 @@ index 000000000..9c0dfac0b
 +  directory: string;
 +  goalId: string;
 +  resumed: boolean;
++  completing?: boolean;
 +}
 +
 +export interface GoalEndedInput {
@@ -35,9 +36,15 @@ index 000000000..9c0dfac0b
 +  reason: 'complete' | 'cleared';
 +}
 +
-+const goalContinuationAnswerSchema = z.object({ block: z.string().optional(), note: z.string().optional() }).nullish();
++const goalContinuationAnswerSchema = z.object({ block: z.string().optional(), note: z.string().optional(), continue: z.boolean().optional() }).nullish();
 +
 +type GoalContinuationAnswer = z.infer<typeof goalContinuationAnswerSchema>;
++
++interface GoalContinuationResult {
++  block: string;
++  note: string;
++  continue?: boolean;
++}
 +
 +interface ServerPluginHooks {
 +  engineEnv?: () => EngineEnvironment | Promise<EngineEnvironment>;
@@ -138,6 +145,7 @@ index 000000000..9c0dfac0b
 +    }),
 +    goalContinuation: async (input: GoalContinuationInput) => {
 +      const notes: string[] = [];
++      let forceContinuation = false;
 +      for (const plugin of plugins) {
 +        if (!isFunction(plugin.goalContinuation)) continue;
 +        let answer: GoalContinuationAnswer;
@@ -149,10 +157,13 @@ index 000000000..9c0dfac0b
 +        }
 +        const block = answer?.block?.trim();
 +        if (block) return { block, note: '' };
++        if (answer?.continue === true) forceContinuation = true;
 +        const note = answer?.note?.trim();
 +        if (note) notes.push(note);
 +      }
-+      return { block: '', note: notes.join('\n\n') };
++      const result: GoalContinuationResult = { block: '', note: notes.join('\n\n') };
++      if (forceContinuation) result.continue = true;
++      return result;
 +    },
 +    goalEnded: async (input: GoalEndedInput) => {
 +      for (const plugin of plugins) {

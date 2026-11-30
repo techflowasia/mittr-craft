@@ -1,9 +1,9 @@
 diff --git a/packages/web/server/lib/server-plugins.test.js b/packages/web/server/lib/server-plugins.test.js
 new file mode 100644
-index 000000000..5c593b23b
+index 000000000..208ee708f
 --- /dev/null
 +++ b/packages/web/server/lib/server-plugins.test.js
-@@ -0,0 +1,360 @@
+@@ -0,0 +1,370 @@
 +import { afterEach, describe, expect, it, vi } from 'vitest';
 +import os from 'os';
 +import path from 'path';
@@ -194,6 +194,16 @@ index 000000000..5c593b23b
 +
 +    expect(await notes.goalContinuation(input)).toEqual({ block: '', note: 'first ses_1\n\nsecond' });
 +    expect(await blocks.goalContinuation(input)).toEqual({ block: 'looping: same command 35 times', note: '' });
++  });
++
++  it('preserves forced continuation through plugin aggregation for completion checks', async () => {
++    const specifiers = await writePlugins(
++      'export default () => ({ goalContinuation: (input) => input.completing ? ({ continue: true, note: "Commit tracked work" }) : ({}) });',
++      'export default () => ({ goalContinuation: () => ({ note: "Keep checking" }) });',
++    );
++    const plugins = await loadServerPlugins({ specifiers, context: context() });
++    expect(await plugins.goalContinuation({ sessionId: 'ses_1', directory: '/repo', goalId: 'goal_1', resumed: false, completing: true }))
++      .toEqual({ block: '', note: 'Commit tracked work\n\nKeep checking', continue: true });
 +  });
 +
 +  it('a plugin whose goalContinuation fails is left out with a warning', async () => {
