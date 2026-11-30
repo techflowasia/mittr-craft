@@ -52,13 +52,15 @@ test('completion requires tracked changes to be committed, with two reminders th
 
 test('the clean-worktree check is completion-only and can be disabled', async () => {
   for (const [completing, enabled] of [[false, true], [true, false]]) {
+    let checks = 0;
     const guard = createGoalGuard({
       logger: silent, watchEveryMs: 0, probe: async () => null, sweep: async () => {},
       readTurn: async () => ({ key: 'done', records: [step(say('Done.'))] }),
-      trackedChanges: async () => { throw new Error('must not check'); },
+      trackedChanges: async () => { checks += 1; return true; },
       requireCleanWorktree: () => enabled,
     });
     assert.deepEqual(await guard.review(input({ completing })), { note: '' });
+    assert.equal(checks, 0);
   }
 });
 
