@@ -7,6 +7,7 @@
 - `1a71f3759` — cover distinct objectives, tool history and multipart duplicate messages.
 - `da16b338c` — assert exactly one identity line alongside compaction continuity.
 - `7ea01bb21`, `a1756c87c` — use cached 16-character anchors to filter exact overlap comparisons and completed-answer diagnostics without changing the 80-character threshold.
+- `59f3eb3f0` — verify complete interior overlap retries and logs both sessions.
 
 ## Thresholds and scope
 
@@ -20,8 +21,8 @@
 ## Verification
 
 - Prompt and Chrome focused suite: 73 passed; the added behavior tests failed before implementation.
-- Crossing and shim focused suite: 80 passed; the overlap, hash-window and long-answer regressions failed before implementation.
-- Server package suite after building artifacts: 1,988 passed, zero failed. An earlier concurrent run had timing failures; the complete rerun passed without relaxing tests.
+- Final lane-focused suite: 154 passed (including 81 crossing/shim tests); the overlap, hash-window and long-answer regressions failed before implementation.
+- Final complete server suite: 1,989 passed, zero failed with `node --test --test-concurrency=4 'packages/mittr-server/src/**/*.test.js'`. The package's default unbounded run had an intermittent goal-checkpoint failure; that file passed 37/37 separately. A prior default run passed 1,988/1,988 before the final integration test was added. No assertions or timeouts were relaxed.
 - Engine package suite: 19 passed.
 - Root type-check: passed, 4,927 files across seven projects, plus server and desktop checks.
 - Lint of both touched packages: passed using the repository's installed oxlint.
@@ -39,7 +40,7 @@ The requested package checks pass, but the wider repository is not fully green. 
 - UI: 1,412/1,447 test files passed; 35 failed. The failing files are listed below relative to `packages/ui/src/`.
 - VS Code: 75/77 test files passed; failures in `src/opencodeConfig.entity-v2.test.ts` and `src/opencodeConfigPaths.test.ts`.
 - Electron: 77/79 test files passed; failures in `electron-host-probe-server.test.mjs` and `linux-app-discovery.test.mjs`.
-- Web: result recorded after its running suite finishes.
+- Web: incomplete. `vitest run` made little progress for several minutes and was stopped with SIGTERM; its output showed a failure in `server/lib/notifications/apns-runtime.test.js` (`registers tokens (signed) and posts signed generic text, dropping dead tokens`). No passing full-web-suite claim is made.
 
 ### UI failing files
 
