@@ -23,6 +23,8 @@ mittrcraft session wait --session ses_123 --dir /path/to/repo --timeout 600 --js
 
 `wait` reuses the server's idle wait and the CLI's 240-second slices and connection retries. It prints the ending status and pending item. Exit codes: **0** idle, **10** form, **11** permission, **12** page, **13** timeout. Usage, network and server failures retain their existing codes. Pages are visible but must be answered in their page UI; secrets are never accepted through these commands.
 
+If `session create --dir /repo/.worktrees/feature` is paused by configuration trust, its error now names that directory and explains how to review the inherited configuration in the app or at `/api/opencode/trust`, rather than showing `UnexpectedStatus: 403`. Moving a worktree changes its ancestor configuration; being a configured project alone does not bypass this safety check.
+
 ## `session messages --wait` survives a long wait and a dropped connection
 
 Upstream sends the whole wait as one request: the server holds it until the session settles or the wait ends. Node's built-in `fetch` gives up on a response whose headers take more than 300 seconds and reports `fetch failed`, so any wait over five minutes, the default 600 seconds included, died while the session was still busy. This build sends the wait in slices of at most 240 seconds (`cli-wait.ts`): a slice that ends with the server's "Session did not become idle" answer is followed by the next one, and a request that fails to connect or loses its connection is sent again after 1, 2, then 5 seconds, until the whole `--timeout` has passed. The answer that ends the wait is printed as before; a wait that runs out names the whole timeout. Any other failure, such as a session that does not exist, ends the command at once.

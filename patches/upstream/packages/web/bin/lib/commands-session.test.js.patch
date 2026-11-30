@@ -1,9 +1,9 @@
 diff --git a/packages/web/bin/lib/commands-session.test.js b/packages/web/bin/lib/commands-session.test.js
 new file mode 100644
-index 000000000..2f2de239f
+index 000000000..8cd2cd66b
 --- /dev/null
 +++ b/packages/web/bin/lib/commands-session.test.js
-@@ -0,0 +1,69 @@
+@@ -0,0 +1,75 @@
 +import { afterEach, describe, expect, it, vi } from 'vitest';
 +import { sessionCommand } from './commands-session.js';
 +import { parseArgs } from './cli-args.js';
@@ -71,5 +71,11 @@ index 000000000..2f2de239f
 +    await run('wait', { timeout: '1', json: true });
 +    expect(process.exitCode).toBe(13);
 +    expect(JSON.parse(stdout.mock.calls[0][0]).outcome).toBe('timeout');
++  });
++
++  it('shows the server explanation when creating in a trust-paused folder', async () => {
++    vi.stubGlobal('fetch', async () => response({ error: 'Cannot create a session in /repo/.worktrees/feature: trust the folder configuration at /api/opencode/trust' }, false));
++    await expect(sessionCommand({ directory: '/repo/.worktrees/feature', port: 45677, explicitPort: true }, 'create'))
++      .rejects.toThrow('trust the folder configuration');
 +  });
 +});

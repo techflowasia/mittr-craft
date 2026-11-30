@@ -613,6 +613,10 @@
     {
       "hook": "cli-control",
       "why": "The CLI lists pending input, answers forms and one-time permissions, waits with bounded request slices and distinct outcomes, and reports waiting reasons without exposing reply actions to agents."
+    },
+    {
+      "hook": "cli-trust-error",
+      "why": "Nested worktrees may inherit a different executable configuration and require explicit folder trust. Preserve the refusal body and directory through SDK transport wrapping and default selection, so session create explains the safety requirement instead of a bare 403."
     }
   ],
   "packages/web/bin/lib/cli-control.ts": [
@@ -709,6 +713,10 @@
     {
       "hook": "session-response-recovery",
       "why": "Session routes must send through the recovery admission gate, so the client takes the fetch it should use."
+    },
+    {
+      "hook": "cli-trust-error",
+      "why": "Nested worktrees may inherit a different executable configuration and require explicit folder trust. Preserve the refusal body and directory through SDK transport wrapping and default selection, so session create explains the safety requirement instead of a bare 403."
     }
   ],
   "packages/web/server/lib/openchamber-sessions/routes.ts": [
@@ -1189,6 +1197,28 @@
     {
       "hook": "cli-control",
       "why": "The CLI lists pending input, answers forms and one-time permissions, waits with bounded request slices and distinct outcomes, and reports waiting reasons without exposing reply actions to agents."
+    },
+    {
+      "hook": "cli-trust-error",
+      "why": "Nested worktrees may inherit a different executable configuration and require explicit folder trust. Preserve the refusal body and directory through SDK transport wrapping and default selection, so session create explains the safety requirement instead of a bare 403."
+    }
+  ],
+  "packages/web/server/lib/openchamber-control/error.ts": [
+    {
+      "hook": "cli-trust-error",
+      "why": "Nested worktrees may inherit a different executable configuration and require explicit folder trust. Preserve the refusal body and directory through SDK transport wrapping and default selection, so session create explains the safety requirement instead of a bare 403."
+    }
+  ],
+  "packages/web/server/lib/openchamber-sessions/DOWNSTREAM.md": [
+    {
+      "hook": "cli-trust-error",
+      "why": "Nested worktrees may inherit a different executable configuration and require explicit folder trust. Preserve the refusal body and directory through SDK transport wrapping and default selection, so session create explains the safety requirement instead of a bare 403."
+    }
+  ],
+  "packages/web/server/lib/openchamber-sessions/selection-inputs.ts": [
+    {
+      "hook": "cli-trust-error",
+      "why": "Nested worktrees may inherit a different executable configuration and require explicit folder trust. Preserve the refusal body and directory through SDK transport wrapping and default selection, so session create explains the safety requirement instead of a bare 403."
     }
   ]
 }

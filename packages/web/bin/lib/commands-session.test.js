@@ -66,4 +66,10 @@ describe('session control commands', () => {
     expect(process.exitCode).toBe(13);
     expect(JSON.parse(stdout.mock.calls[0][0]).outcome).toBe('timeout');
   });
+
+  it('shows the server explanation when creating in a trust-paused folder', async () => {
+    vi.stubGlobal('fetch', async () => response({ error: 'Cannot create a session in /repo/.worktrees/feature: trust the folder configuration at /api/opencode/trust' }, false));
+    await expect(sessionCommand({ directory: '/repo/.worktrees/feature', port: 45677, explicitPort: true }, 'create'))
+      .rejects.toThrow('trust the folder configuration');
+  });
 });

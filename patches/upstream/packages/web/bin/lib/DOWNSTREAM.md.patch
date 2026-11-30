@@ -1,9 +1,9 @@
 diff --git a/packages/web/bin/lib/DOWNSTREAM.md b/packages/web/bin/lib/DOWNSTREAM.md
 new file mode 100644
-index 000000000..97c5dde87
+index 000000000..df09a54f6
 --- /dev/null
 +++ b/packages/web/bin/lib/DOWNSTREAM.md
-@@ -0,0 +1,30 @@
+@@ -0,0 +1,32 @@
 +# CLI: what this build changes
 +
 +`DOCUMENTATION.md` beside this file describes the CLI as upstream ships it. This build keeps that document as it is and lists here where its CLI behaves differently.
@@ -28,6 +28,8 @@ index 000000000..97c5dde87
 +`pending` lists forms, permissions and waiting pages; JSON includes form fields and their keys. `answer` accepts a plain-text or JSON single-field value, or a JSON object keyed by field for multi-field forms. `allow` maps to the engine's one-time permission approval, never a persistent grant. These commands use the authenticated control endpoint. Reply actions are not exposed as agent tools and refuse agent-context execution.
 +
 +`wait` reuses the server's idle wait and the CLI's 240-second slices and connection retries. It prints the ending status and pending item. Exit codes: **0** idle, **10** form, **11** permission, **12** page, **13** timeout. Usage, network and server failures retain their existing codes. Pages are visible but must be answered in their page UI; secrets are never accepted through these commands.
++
++If `session create --dir /repo/.worktrees/feature` is paused by configuration trust, its error now names that directory and explains how to review the inherited configuration in the app or at `/api/opencode/trust`, rather than showing `UnexpectedStatus: 403`. Moving a worktree changes its ancestor configuration; being a configured project alone does not bypass this safety check.
 +
 +## `session messages --wait` survives a long wait and a dropped connection
 +
