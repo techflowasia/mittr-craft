@@ -181,3 +181,12 @@ test('overlap after the retained prefix is still detected', () => {
   answer.observe(bytes(contentLine('unique destination '.repeat(500))));
   assert.equal(answer.observe(bytes(contentLine(REPORT))), 'crossed');
 });
+
+test('different objectives and repeated assistant history do not duplicate a user message', () => {
+  const crossing = createAnswerCrossing();
+  const message = { role: 'user', content: [{ type: 'text', text: 'First objective' }] };
+  assert.equal(crossing.observeMessage('ses_a', [message]), null);
+  assert.equal(crossing.observeMessage('ses_b', [{ role: 'user', content: 'Different objective' }]), null);
+  assert.equal(crossing.observeMessage('ses_c', [message, { role: 'tool', content: 'result' }]), null);
+  assert.equal(crossing.observeMessage('ses_d', [message]).from, 'ses_a');
+});
