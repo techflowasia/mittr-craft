@@ -319,6 +319,27 @@ export function registerMittrShim(app, {
     let upstream;
     try {
       upstream = await askMittr();
+      if (upstream.status === 401 && !engineGone) {
+        await upstream.arrayBuffer().catch(() => undefined);
+        let renewed = null;
+        try {
+          renewed = await ensureFreshSession({ force: true });
+        } catch (error) {
+          logger.error('[mittr] shim could not renew the Mittr sign-in:', error?.message ?? error);
+        }
+        if (engineGone) return undefined;
+        if (renewed?.accessToken) {
+          session = renewed;
+          upstream = await askMittr();
+        }
+        if (!renewed?.accessToken || upstream.status === 401) {
+          limit.stop();
+          await upstream.arrayBuffer().catch(() => undefined);
+          metadata.fail('not_signed_in');
+          logCall(401, sessionId);
+          return res.status(401).set(NO_RETRY).json(NOT_SIGNED_IN);
+        }
+      }
     } catch (error) {
       limit.stop();
       metadata.fail(limit.timedOut() ? 'timeout' : 'transport_error');

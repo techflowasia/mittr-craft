@@ -452,6 +452,15 @@ test('a session outside the margin is used as it is', async (t) => {
   assert.equal(await signedOut.auth.ensureFreshSession(), null);
 });
 
+test('a forced refresh renews a session that is still far from expiry', async (t) => {
+  const fetchImpl = fakeFetch(() => json(sessionFor('u-a', 'A', { accessToken: 'at-3', refreshToken: 'r3', expiresAt: NOW + 3_600_000 })));
+  const { auth, store } = await harness(t, { fetchImpl, sessions: [sessionFor('u-a', 'A', { expiresAt: NOW + 3_000_000 })] });
+  const session = await auth.ensureFreshSession({ force: true });
+  assert.equal(fetchImpl.calls.length, 1);
+  assert.equal(session.accessToken, 'at-3');
+  assert.equal(store.read().refreshToken, 'r3');
+});
+
 test('concurrent ensureFreshSession calls share one refresh request', async (t) => {
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
