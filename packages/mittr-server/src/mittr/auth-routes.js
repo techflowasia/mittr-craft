@@ -371,10 +371,10 @@ export function registerMittrAuthRoutes(app, {
    * Null only when there is no way to authenticate: no session, or a refresh
    * token Mittr has refused.
    */
-  const ensureFreshSession = async () => {
+  const ensureFreshSession = async ({ force = false } = {}) => {
     const session = store.read();
     if (!session) return null;
-    if (session.expiresAt - now() > REFRESH_MARGIN_MS) return session;
+    if (!force && session.expiresAt - now() > REFRESH_MARGIN_MS) return session;
 
     const { userId } = session.subject;
     if (!refreshing.has(userId)) {

@@ -1200,3 +1200,34 @@ test('a complete answer that repeats another session\'s answer is asked for once
   assert.equal((await response.json()).choices[0].message.content, 'Editing the spec now.');
   assert.equal(upstream.requests.length, 3);
 });
+
+test('a token Mittr rejects is refreshed once and the call retried with the new one', async (t) => {
+  let calls = 0;
+  const upstream = await platform(t, (req, res) => {
+    calls += 1;
+    if (calls === 1) return answerJson(401, { error: { message: 'Invalid API key', type: 'invalid_request_error', code: 'invalid_api_key' } })(req, res);
+    return answerStream([frame({ content: 'ok' }), DONE])(req, res);
+  });
+  const reads = [];
+  const ensureFreshSession = async (options = {}) => {
+    reads.push(options.force === true);
+    return options.force ? { ...SESSION, accessToken: 'at-2' } : SESSION;
+  };
+  const { request } = await shim(t, { upstreamV1: upstream.v1, ensureFreshSession });
+  const response = await request('/chat/completions');
+  assert.equal(response.status, 200);
+  assert.match(await readAll(response), /ok/);
+  assert.deepEqual(reads, [false, true]);
+  assert.equal(upstream.requests[0].headers.authorization, 'Bearer at-1');
+  assert.equal(upstream.requests[1].headers.authorization, 'Bearer at-2');
+});
+
+test('a token Mittr still rejects after a refresh asks the person to sign in again', async (t) => {
+  const upstream = await platform(t, answerJson(401, { error: { message: 'Invalid API key', type: 'invalid_request_error', code: 'invalid_api_key' } }));
+  const { request } = await shim(t, { upstreamV1: upstream.v1, ensureFreshSession: async (options = {}) => (options.force ? { ...SESSION, accessToken: 'at-2' } : SESSION) });
+  const response = await request('/chat/completions');
+  assert.equal(response.status, 401);
+  const body = await response.json();
+  assert.equal(body.error.code, 'not_signed_in');
+  assert.equal(upstream.requests.length, 2);
+});
