@@ -65,6 +65,10 @@ const setUp = async (t, { host = null, uiAuth, companySignIn, env = DEV_ENV, fet
     shimKeys.set(dataDir, key);
     return key;
   };
+  if (engineConfigDir === USER_CONFIG_DIR) {
+    engineConfigDir = path.join(dataDir, 'engine-config');
+    engine.context.opencode.userConfig.path = path.join(engineConfigDir, 'opencode.json');
+  }
   const mittr = setupMittr({ app, express, dataDir, logger, host, ...engine.context, ...(uiAuth ? { uiAuth } : {}) }, { env, fetchImpl, sharedHistoryExists, engineConfigDir, engineDataHome, now, mintShimKey, companySignIn, toolDrivers });
   t.after(() => mittr.dispose());
   engine.contribute = mittr.managedConfig;
