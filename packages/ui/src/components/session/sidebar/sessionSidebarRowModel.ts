@@ -611,7 +611,7 @@ export const buildSessionSidebarRowModel = (args: SessionSidebarRowModelArgs): S
     const groupDrafts = args.draftsByGroupKey?.get(groupKey) ?? EMPTY_DRAFTS;
     const detailedWorks = args.detailedZoneRows === true && group.isMain === true && limits?.renderContext !== 'tree-chat';
     const detailedMeta = detailedWorks && group.branch ? { branchLabel: group.branch } : undefined;
-    const insideWork = isGroupWork(group);
+    const insideWork = false;
     const empty = sourceNodes.length === 0
       && groupDrafts.length === 0
       && groupLoaded
