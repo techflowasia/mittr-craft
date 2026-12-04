@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ENGINE_SHARE_OFF } from '../engine-outbound.js';
+import openSpecSkill from './builtin-skills/openspec.js';
 import { createAccountStore, keyOf } from './account-store.js';
 import { createAccountSwitcher } from './accounts-switch.js';
 import { createAnsweredByLog, createAnsweredByWatcher, registerAnsweredByRoute } from './answered-by.js';
@@ -736,6 +737,15 @@ export function setupMittr(context, {
   // models; the platform's current one follows the engine's first ready,
   // without holding up the start. The engine's first config build reads
   // these, and its start the default.
+  if (skillsRoot) {
+    try {
+      const directory = path.join(skillsRoot, 'openspec');
+      fs.mkdirSync(directory, { recursive: true });
+      fs.writeFileSync(path.join(directory, 'SKILL.md'), openSpecSkill, { encoding: 'utf8', flag: 'wx' });
+    } catch (error) {
+      if (error?.code !== 'EEXIST') logger.warn('[mittr] could not install the bundled OpenSpec skill:', error?.message ?? error);
+    }
+  }
   applySkillsQuietly();
   sweepLegacyConnectorsQuietly();
   const startList = activeModelList();

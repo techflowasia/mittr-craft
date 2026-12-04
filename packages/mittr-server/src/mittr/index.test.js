@@ -73,6 +73,24 @@ const setUp = async (t, { host = null, uiAuth, companySignIn, env = DEV_ENV, fet
   return { mittr, dataDir, logger, fetchImpl, engine, call: await serve(t, app) };
 };
 
+test('a fresh engine profile receives the bundled OpenSpec skill before sign-in', async (t) => {
+  const engineConfigDir = path.join(tempDataDir(t), 'engine');
+  await setUp(t, { engineConfigDir });
+  const skill = fs.readFileSync(path.join(engineConfigDir, 'skills', 'openspec', 'SKILL.md'), 'utf8');
+  assert.match(skill, /name: openspec/);
+  assert.match(skill, /openspec\/changes/);
+  assert.equal(skill, fs.readFileSync(new URL('./builtin-skills/openspec/SKILL.md', import.meta.url), 'utf8'));
+});
+
+test('an existing OpenSpec skill is not overwritten on startup', async (t) => {
+  const engineConfigDir = path.join(tempDataDir(t), 'engine');
+  const skillFile = path.join(engineConfigDir, 'skills', 'openspec', 'SKILL.md');
+  fs.mkdirSync(path.dirname(skillFile), { recursive: true });
+  fs.writeFileSync(skillFile, 'personal instructions');
+  await setUp(t, { engineConfigDir });
+  assert.equal(fs.readFileSync(skillFile, 'utf8'), 'personal instructions');
+});
+
 const signIn = async (call) => {
   await call('POST', '/api/mittr/auth/start');
   return call('POST', '/api/mittr/auth/callback', { url: 'mittrcraft-dev://auth/callback?code=c1' });
