@@ -29,3 +29,27 @@ Read the proposal, design, deltas, tasks, and relevant code. Follow the project'
 ## Archive
 
 Only after tasks and checks are complete and any required approval is granted, merge each delta into `openspec/specs/<capability>/spec.md`: add new requirements, replace modified requirements in full, remove deleted requirements, and apply explicit renames without losing unrelated content. Review the resulting specs and verify them. Move the entire change directory to `openspec/changes/archive/YYYY-MM-DD-<id>/` using the current date; never overwrite an existing archive. If the CLI is available, its archive command can perform this process; review its output and resulting files. Leave incomplete or unapproved work active and explain what remains.
+
+## Attribution
+
+The OpenSpec workflow and format are based on [OpenSpec](https://github.com/Fission-AI/OpenSpec), distributed under the MIT License:
+
+Copyright (c) 2025 FISSION AI INC
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
