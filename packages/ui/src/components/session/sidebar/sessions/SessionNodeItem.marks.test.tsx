@@ -174,6 +174,13 @@ afterEach(async () => {
   }
 });
 
+test('a tracked session shows an in-work marker without hovering', async () => {
+  const props = rowProps({ ownsWork: true });
+  props.node.session.metadata = { openchamber: { work: { state: 'open' } } };
+  await render(props);
+  expect(host.querySelector('[data-session-work-marker]')).not.toBeNull();
+});
+
 test('a row draws two marks in catalog order, each named by its extension', async () => {
   showMarks(
     [guest('ci', 'CI Watch', 'panel/index.html'), guest('deploy', 'Deploy Log'), guest('review', 'Review Bot')],

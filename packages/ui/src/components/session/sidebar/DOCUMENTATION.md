@@ -781,30 +781,17 @@ the same Mark all as read.
 
 ## In work
 
-Works in work render in their own `work` activity zone under Chats (and
-Pinned) and above the projects while `sessionWorkEnabled` is on and the
-display menu's In work toggle (`showWorkSection`, `sidebarShowWorkSection`,
-per surface, on by default) shows it. A session work is in work when its root
-or a nested non-subagent session is (`metadata.openchamber.work.state ===
-'open'`, see `packages/web/server/lib/session-work/DOCUMENTATION.md`); a
-worktree work when any root session in it is, or, while it has no session
-yet, when a draft is begun in it (open in the composer or kept as a row): the
-user just made it for a task, so it opens the block. A worktree this client
-is removing keeps its place in the block until git is done
-(`useRemovingWorktreePaths`), though its sessions are archived first. A subagent's own state
-never counts. `list/SessionProjectCollection.tsx` orders the works by the first of
-their sessions in the shared lifecycle order (`orderInWorkWorks` in
-`works/sidebarWorks.ts`) and passes `workEntries` to the row model. In work
-spans registered projects. A session whose destination has no registered project
-stays out of In work, Pinned and search until its folder is registered: by the
-user opening the session, or by `sync/session-admission.ts` after a move out of
-a registered project. Pins and work state cannot
-admit a destination, including in the tray. The raw global cache retains these
-sessions for cleanup and lineage. A work In work lists leaves its project
-or folder (`movedSessionIds`, `movedGroupKeys`) unless "Also show in work
-under projects" is on; search lists every zone session once, in its zone,
-either way. VS Code always keeps them in place. Chats are never in work and
-offer no Track action. An empty zone is not rendered.
+Tracked sessions stay in their projects, folders and timeline; there is no
+separate In work activity zone. When `sessionWorkEnabled` is on, a row shows a
+small marker for work in progress and its menu offers Track or Done. A session
+work is in work when its root or a nested non-subagent session is
+(`metadata.openchamber.work.state === 'open'`, see
+`packages/web/server/lib/session-work/DOCUMENTATION.md`). A subagent's own
+state never counts. Registered worktrees, including linked worktrees outside the
+project directory, belong to their repository project. A session whose
+destination has no registered project stays out of the sidebar until its
+folder is registered. Pins and work state do not admit a destination. Chats
+are never in work and offer no Track action.
 
 The bulk bar's Mark done (shown while work tracking is on and the selection
 is not archived, enabled once a selected session is in work) applies the

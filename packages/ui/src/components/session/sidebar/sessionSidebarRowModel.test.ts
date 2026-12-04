@@ -83,6 +83,12 @@ const args = (sections: ProjectSection[]): SessionSidebarRowModelArgs => ({
 });
 
 describe('buildSessionSidebarRowModel', () => {
+  test('allows a worktree session to retain its own work marker and actions', () => {
+    const worktree = group([node('working')], { id: 'worktree:/repo/feature', isMain: false, directory: '/repo/feature', worktree: { path: '/repo/feature' } as SessionGroup['worktree'] });
+    const model = buildSessionSidebarRowModel(args([project([group([]), worktree])]));
+    const row = model.rows.find((entry) => entry.kind === 'session' && entry.node.session.id === 'working');
+    expect(row).toMatchObject({ ownsWork: true, projectId: 'project-a' });
+  });
   test('a Chats-only sidebar exposes an archived bucket with restore semantics and distinct row keys', () => {
     const active = node('active-chat');
     const archived = node('archived-chat');
@@ -810,7 +816,7 @@ describe('buildSessionSidebarRowModel', () => {
         'mixed-compact:root:true', 'mixed-compact:child:false',
         'project:lane-1:false', 'project:lane-2:false',
         'project:root:true', 'project:child:false',
-        'project:wt-1:false', 'project:wt-child:false',
+        'project:wt-1:true', 'project:wt-child:false',
       ]);
     });
 

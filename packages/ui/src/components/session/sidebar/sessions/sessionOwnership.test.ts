@@ -24,6 +24,20 @@ const ownershipSession = (
 });
 
 describe('createSessionOwnershipIndex', () => {
+  test('keeps nested and externally linked worktree sessions under their repository project', () => {
+    const ownership = createSessionOwnershipIndex(
+      [
+        ownershipSession('nested', { directory: '/projects/app/.worktrees/feature/src' }),
+        ownershipSession('linked', { directory: '/other/feature/src' }),
+      ],
+      [{ id: 'app', normalizedPath: '/projects/app' }],
+      new Map([['/projects/app', [{ path: '/projects/app/.worktrees/feature' }, { path: '/other/feature' }]]]),
+      false,
+    );
+    expect(ownership.sessionsByProject.get('app')?.map((session) => session.id)).toEqual(['nested', 'linked']);
+    expect(ownership.bySessionId.get('nested')?.scopeDirectory).toBe('/projects/app/.worktrees/feature');
+    expect(ownership.bySessionId.get('linked')?.scopeDirectory).toBe('/other/feature');
+  });
   test('assigns sessions to the deepest project and registered worktree', () => {
     const sessions = [
       { id: 'nested', directory: '/projects/app/packages/admin/src' },
