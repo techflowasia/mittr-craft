@@ -78,6 +78,24 @@ const signIn = async (call) => {
   return call('POST', '/api/mittr/auth/callback', { url: 'mittrcraft-dev://auth/callback?code=c1' });
 };
 
+test('Mittr exchange, catalog, refresh and completions identify the app without tagging engine calls', async (t) => {
+  const fetchImpl = platform({ sessions: [{ ...session, expiresAt: NOW + 1000 }] });
+  const { call, dataDir, engine } = await setUp(t, { fetchImpl, env: { ...DEV_ENV, OPENCHAMBER_HOST_APP_VERSION: '2.7.3+mittr.1.0.6' } });
+  assert.equal((await signIn(call)).status, 200);
+  await call('POST', '/api/mittr/catalog/sync');
+  await askShim(call, shimKeys.get(dataDir));
+  engine.fireReady();
+  await until(() => fetchImpl.calls.some(({ url }) => new URL(url).hostname === '127.0.0.1'));
+  for (const suffix of ['/auth/desktop/exchange', '/auth/desktop/refresh', '/desktop/catalog', '/v1/chat/completions']) {
+    const request = fetchImpl.calls.find(({ url }) => url.endsWith(suffix));
+    assert.ok(request, suffix);
+    assert.equal(new Headers(request.headers).get('X-Mittr-Client'), 'mittrcraft-dev/2.7.3+mittr.1.0.6', suffix);
+  }
+  const engineCalls = fetchImpl.calls.filter(({ url }) => new URL(url).hostname === '127.0.0.1');
+  assert.ok(engineCalls.length > 0);
+  assert.ok(engineCalls.every(({ headers }) => !new Headers(headers).has('X-Mittr-Client')));
+});
+
 test('Mittr sign-in awaits the host recovery pre-mutation boundary', async (t) => {
   const engine = fakeEngineContext();
   let invalidations = 0;

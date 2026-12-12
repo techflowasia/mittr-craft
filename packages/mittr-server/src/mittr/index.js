@@ -8,6 +8,7 @@ import { createAnsweredByLog, createAnsweredByWatcher, registerAnsweredByRoute }
 import { registerMittrAuditRoutes } from './audit-routes.js';
 import { registerMittrAuthRoutes } from './auth-routes.js';
 import { resolveBroker } from './broker.js';
+import { mittrClientHeader, withMittrClientHeader } from './client-header.js';
 import { catalogCachePath, createCatalogCache } from './catalog-cache.js';
 import { registerMittrCatalogRoutes } from './catalog-routes.js';
 import { registerChatSettingsRoutes } from './chat-settings-routes.js';
@@ -125,6 +126,7 @@ export function setupMittr(context, {
   if (connectorsOff) logger.log(HOSTED_CONNECTORS_OFF);
   const broker = resolveBroker(env);
   const scheme = deepLinkScheme(env);
+  fetchImpl = withMittrClientHeader(fetchImpl, broker, mittrClientHeader(env));
   const { encrypt, decrypt, refusal } = chooseSecretStore({ host, logger });
   // A 1.x single session is carried on the first read, not at setup. Until
   // then it counts as the signed-in account (see `activeModelList`); once it
