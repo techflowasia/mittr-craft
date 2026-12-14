@@ -279,6 +279,7 @@ export const useSessionProjectCollection = ({
   const activeSessionIds = useGlobalSessionStatusStore((state) => state.activeSessionIds);
   const statusById = useGlobalSessionStatusStore((state) => state.statusById);
   const [runningSessions, setRunningSessions] = React.useState<Session[]>([]);
+  const runningLookups = React.useRef(new Map<string, { directory: string; abort: AbortController }>());
   const globalStructure = useGlobalSessionsStore((state) => state.structure);
   const rawArchivedSessions = useGlobalSessionsStore((state) => state.archivedSessions);
   const archivedSessions = React.useMemo(() => {
@@ -299,20 +300,38 @@ export const useSessionProjectCollection = ({
   );
   const liveGapSessions = useLiveSessionsExcluding(globalSessionIds);
   React.useEffect(() => {
-    if (isVSCode) return;
-    const abort = new AbortController();
     const knownIds = new Set([...globalSessionIds, ...liveGapSessions.map((session) => session.id)]);
-    const missing = [...statusById].filter(([id, entry]) => (
+    const missing = new Map([...statusById].filter(([id, entry]) => (
+      !isVSCode &&
       !knownIds.has(id) && (entry.status.type === 'busy' || entry.status.type === 'retry')
-    ));
-    void Promise.all(missing.map(async ([id, entry]) => {
-      try { return await opencodeClient.getSession(id, entry.directory, abort.signal); }
-      catch { return null; }
-    })).then((sessions) => {
-      if (!abort.signal.aborted) setRunningSessions(sessions.filter((session): session is Session => session !== null));
+    )));
+    setRunningSessions((sessions) => {
+      const retained = sessions.filter((session) => missing.get(session.id)?.directory === session.directory);
+      return retained.length === sessions.length ? sessions : retained;
     });
-    return () => abort.abort();
+    for (const [id, lookup] of runningLookups.current) {
+      if (missing.get(id)?.directory === lookup.directory) continue;
+      lookup.abort.abort();
+      runningLookups.current.delete(id);
+    }
+    for (const [id, entry] of missing) {
+      if (runningLookups.current.has(id)) continue;
+      const abort = new AbortController();
+      runningLookups.current.set(id, { directory: entry.directory, abort });
+      void opencodeClient.getSession(id, entry.directory, abort.signal).then((session) => {
+        if (!abort.signal.aborted) setRunningSessions((sessions) => [...sessions.filter((current) => current.id !== id), session]);
+      }).catch(() => {
+        if (!abort.signal.aborted) runningLookups.current.delete(id);
+      });
+    }
   }, [globalSessionIds, isVSCode, liveGapSessions, statusById]);
+  React.useEffect(() => {
+    const lookups = runningLookups.current;
+    return () => {
+      for (const lookup of lookups.values()) lookup.abort.abort();
+      lookups.clear();
+    };
+  }, []);
   const liveSessions = React.useMemo(() => [
     ...liveGapSessions,
     ...runningSessions.filter((session) => !isVSCode && activeSessionIds.has(session.id)),
