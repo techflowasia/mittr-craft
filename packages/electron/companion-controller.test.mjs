@@ -91,6 +91,15 @@ test('returning to app clears completions and old unseen sessions do not restore
 
 test('completion expires after ten minutes without another snapshot', () => {
   const original = Date.now;
+  const originalTimeout = globalThis.setTimeout;
+  const originalClearTimeout = globalThis.clearTimeout;
+  const timers = new Map();
+  globalThis.setTimeout = (callback, delay) => {
+    const timer = {};
+    timers.set(timer, { callback, delay });
+    return timer;
+  };
+  globalThis.clearTimeout = timer => { timers.delete(timer); };
   let now = 1_000_000;
   Date.now = () => now;
   const fixture = setup();
@@ -100,9 +109,31 @@ test('completion expires after ten minutes without another snapshot', () => {
     fixture.controller.updateSnapshot(snapshot('idle', 1));
     fixture.controller.setMainWindowHidden(true);
     expect(fixture.mood()).toBe('celebrate');
+    const expiry = [...timers.values()].find(timer => timer.delay === 600_000);
+    expect(expiry).toBeDefined();
     now += 600_000;
+    expiry.callback();
+    expect(fixture.companion().messages.filter(([channel]) => channel === 'openchamber:companion-state').at(-1)[1].mood).toBe('idle');
+  } finally {
+    fixture.cleanup();
+    Date.now = original;
+    globalThis.setTimeout = originalTimeout;
+    globalThis.clearTimeout = originalClearTimeout;
+  }
+});
+
+test('startup unread and foreground completions never celebrate', () => {
+  const fixture = setup();
+  try {
+    fixture.controller.updateSnapshot(snapshot('idle', 5));
+    fixture.activate(false);
     expect(fixture.mood()).toBe('idle');
-  } finally { fixture.cleanup(); Date.now = original; }
+    fixture.activate(true);
+    fixture.controller.updateSnapshot(snapshot('busy'));
+    fixture.controller.updateSnapshot(snapshot('idle', 6));
+    fixture.activate(false);
+    expect(fixture.mood()).toBe('idle');
+  } finally { fixture.cleanup(); }
 });
 
 test('menu checkbox saves enabled preference and applies it immediately', () => {
