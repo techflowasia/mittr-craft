@@ -28,6 +28,7 @@ class BrowserWindow extends EventEmitter {
   static getAllWindows() { return windows.filter((window) => !window.destroyed); }
   isDestroyed() { return this.destroyed; }
   isVisible() { return this.visible; }
+  isFocused() { return this.visible && !this.minimized && this.__ocCompanion !== true; }
   isMinimized() { return this.minimized; }
   showInactive() { this.visible = true; this.emit('show'); }
   hide() { this.visible = false; this.emit('hide'); }
@@ -66,7 +67,7 @@ const hooks = registerHooks({
 const { createCompanionController } = await import('../../packages/electron/companion.mjs');
 hooks.deregister();
 
-test('controller tracks all app windows, routes actions, and destroys its window after the last app window closes', async (t) => {
+test('controller tracks all app windows, routes actions, and remains available after the last app window closes', async (t) => {
   const main = new BrowserWindow();
   const second = new BrowserWindow();
   const actions = [];
@@ -102,7 +103,8 @@ test('controller tracks all app windows, routes actions, and destroys its window
   main.destroy();
   assert.equal(companion.destroyed, false);
   second.destroy();
-  assert.equal(companion.destroyed, true);
+  assert.equal(companion.destroyed, false);
+  assert.equal(companion.visible, true);
   controller.destroy();
   assert.equal(ipcMain.listenerCount('openchamber:companion-action'), 0);
   assert.equal(app.listenerCount('browser-window-created'), 0);

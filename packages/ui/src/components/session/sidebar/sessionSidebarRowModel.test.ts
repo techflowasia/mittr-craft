@@ -11,6 +11,7 @@ import { getPinnedSessionKey } from '@/lib/sessionPins';
 import { getRuntimeKey } from '@/lib/runtime-switch';
 import { ensureChatsRootDirectory } from '@/lib/chatDirectories';
 import { opencodeClient } from '@/lib/opencode/client';
+import { revealCompanionSession } from '@/lib/companion/revealSession';
 
 const timelineItem = (id: string, overrides: Partial<SessionSidebarActivityItem> = {}): SessionSidebarActivityItem => ({
   node: { session: session(id), children: [], worktree: null },
@@ -83,6 +84,24 @@ const args = (sections: ProjectSection[]): SessionSidebarRowModelArgs => ({
 });
 
 describe('buildSessionSidebarRowModel', () => {
+  test('external session reveal expands collapsed project and group beyond show more', () => {
+    const input = args([project([group(Array.from({ length: 30 }, (_, index) => node(`s${index}`)))])]);
+    input.collapsedProjects = new Set(['project-a']);
+    input.collapsedGroups = new Set(['project-a:main']);
+    const result = revealCompanionSession(input, 's29');
+    const row = result.rows.find(entry => entry.kind === 'session' && entry.node.session.id === 's29');
+    expect(row?.kind).toBe('session');
+    expect(input.collapsedProjects.has('project-a')).toBe(true);
+  });
+  test('external reveal opens nested session ancestors without expanding another project', () => {
+    const first = project([group([node('parent', [node('child', [node('target')])])])]);
+    const other = { ...project([group([node('other')])]), project: { id: 'project-b', normalizedPath: '/other' } };
+    const input = args([first, other]);
+    input.collapsedProjects = new Set(['project-a', 'project-b']);
+    const result = revealCompanionSession(input, 'target');
+    expect(result.rows.some(row => row.kind === 'session' && row.node.session.id === 'target')).toBe(true);
+    expect(result.rows.some(row => row.kind === 'session' && row.node.session.id === 'other')).toBe(false);
+  });
   test('allows a worktree session to retain its own work marker and actions', () => {
     const worktree = group([node('working')], { id: 'worktree:/repo/feature', isMain: false, directory: '/repo/feature', worktree: { path: '/repo/feature' } as SessionGroup['worktree'] });
     const model = buildSessionSidebarRowModel(args([project([group([]), worktree])]));

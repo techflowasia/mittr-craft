@@ -88,12 +88,14 @@ export const orderSidebarWorks = (
   include: (session: Session) => boolean,
   archiveAnchors: ReadonlyMap<string, number> = EMPTY_ANCHORS,
   rootOf?: ReadonlyMap<string, string>,
+  activeSessionIds?: ReadonlySet<string>,
 ): SidebarWorkRef[] => {
   const rankByKey = new Map<string, { ref: SidebarWorkRef; rank: number }>();
   orderedSessions.forEach((session, position) => {
     if (!include(session)) return;
     const rootSessionId = rootOf?.get(session.id);
-    const ref = index.bySessionId.get(session.id) ?? (rootSessionId ? index.bySessionId.get(rootSessionId) : undefined);
+    const ref = index.bySessionId.get(session.id) ?? (rootSessionId ? index.bySessionId.get(rootSessionId) : undefined)
+      ?? (activeSessionIds?.has(session.id) ? { kind: 'session' as const, key: sessionWorkKey(rootSessionId ?? session.id), projectId: null, rootSessionId: rootSessionId ?? session.id } : undefined);
     if (ref && !rankByKey.has(ref.key)) rankByKey.set(ref.key, { ref, rank: position });
   });
   if (archiveAnchors.size === 0) return [...rankByKey.values()].map((entry) => entry.ref);

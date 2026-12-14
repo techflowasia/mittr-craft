@@ -2,6 +2,11 @@ import { describe, expect, test } from 'bun:test';
 import { EMPTY_SIDEBAR_SECTION_FILTER, type CustomSidebarSection, type SidebarWorkFacts } from '@/lib/sidebarSections';
 import type { SidebarWorkRef } from '../works/sidebarWorks';
 import { resolveSidebarSectionMembership, resolveVisibleSidebarSections, type VisibleSidebarSection } from './sectionMembership';
+import { buildSidebarSessionProjection } from '../list/sessionCollection';
+import { buildSidebarWorkIndex, orderSidebarWorks } from '../works/sidebarWorks';
+import { buildSidebarWorkFacts, EMPTY_SIDEBAR_LIVE_FACTS } from './workFacts';
+import { replaceGlobalSessionStatusById, useGlobalSessionStatusStore } from '@/sync/global-session-status';
+import type { Session } from '@/lib/opencode/model';
 
 const ref = (id: string, projectId = 'p1'): SidebarWorkRef => ({ kind: 'session', key: `session:${id}`, projectId, rootSessionId: id });
 
@@ -17,6 +22,20 @@ const section = (id: string, overrides: Partial<CustomSidebarSection> = {}): Cus
 const custom = (definition: CustomSidebarSection): VisibleSidebarSection => ({ kind: 'custom', section: definition, preview: false });
 
 describe('resolveSidebarSectionMembership', () => {
+  test('Working now includes busy and retrying CLI work outside loaded project trees, then removes idle work', () => {
+    const cli = { id: 'cli', directory: '/Users/techflow/Documents/mittr-craft-lanes/companion-2', projectID: 'git-project', title: 'CLI work', time: { created: 1, updated: 1 } } as Session;
+    const previous = useGlobalSessionStatusStore.getState();
+    try {
+      for (const status of [{ type: 'busy' as const }, { type: 'retry' as const, attempt: 1, message: 'Retry', next: 100 }, { type: 'idle' as const }]) {
+        replaceGlobalSessionStatusById(new Map([[cli.id, { directory: cli.directory, status }]]));
+        const activeIds = useGlobalSessionStatusStore.getState().activeSessionIds;
+        const projection = buildSidebarSessionProjection({ globalActiveSessions: [cli], liveSessions: [], knownDirectories: new Set(['/Users/techflow/Documents/mittr-craft']), isVSCode: false, activeSessionIds: activeIds, pinnedSessionIds: new Set(), sessionOrderRanks: new Map() });
+        const all = orderSidebarWorks(projection.orderedSessions, buildSidebarWorkIndex([]), () => true, undefined, undefined, activeIds);
+        const result = resolveSidebarSectionMembership({ sections: [custom(section('mittr-working-now', { filter: { ...EMPTY_SIDEBAR_SECTION_FILTER, states: ['running'] } }))], pinned: [], work: [], all, projectIds: new Set(['project']), factsOf: ref => buildSidebarWorkFacts(ref, { sessionById: projection.sessionById, childrenMap: projection.childrenMap, runKeyBySessionId: new Map(), live: { ...EMPTY_SIDEBAR_LIVE_FACTS, activeIds }, planSessionIds: new Set(), folderByMember: new Map() }), now: 1000 });
+        expect(result.custom.get('mittr-working-now')?.map(ref => ref.key)).toEqual(status.type === 'idle' ? [] : ['session:cli']);
+      }
+    } finally { useGlobalSessionStatusStore.setState(previous); }
+  });
   const running = new Set(['a', 'b']);
   const factsOf = (work: SidebarWorkRef): SidebarWorkFacts => facts({
     running: work.kind === 'session' && running.has(work.rootSessionId),

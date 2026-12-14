@@ -1,4 +1,5 @@
 import React from 'react';
+import { useCompanionSessionReveal } from '@/lib/companion/sessionReveal';
 import { defaultRangeExtractor, measureElement, useVirtualizer, type VirtualItem, type Virtualizer } from '@tanstack/react-virtual';
 import type { SessionSidebarRow, SessionSidebarRowModel } from './sessionSidebarRowModel';
 import { SessionTreeGuides } from './sessions/SessionTreeGuides';
@@ -68,6 +69,7 @@ export function SessionSidebarRows({
   projectDivider = true,
 }: Props): React.ReactNode {
   const rows = model.rows;
+  const companionReveal = useCompanionSessionReveal();
   const getScrollElement = React.useCallback(() => scrollElement, [scrollElement]);
   const measuredHeightByKeyRef = React.useRef(new Map<string, number>());
   const measuredGapBySpacingRef = React.useRef(new Map<string, number>());
@@ -120,6 +122,17 @@ export function SessionSidebarRows({
     rangeExtractor,
   });
   const virtualItems = virtualizer.getVirtualItems();
+  React.useEffect(() => {
+    if (!companionReveal || !scrollElement) return;
+    const index = rows.findIndex(row => row.kind === 'session' && row.node.session.id === companionReveal.sessionId);
+    if (index < 0) return;
+    virtualizer.scrollToIndex(index, { align: 'center' });
+    const frame = requestAnimationFrame(() => {
+      const element = scrollElement.querySelector(`[data-sidebar-row-key="${CSS.escape(rows[index].key)}"]`);
+      element?.animate?.([{ backgroundColor: 'var(--interactive-selection)' }, { backgroundColor: 'transparent' }], { duration: 1800 });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [companionReveal, rows, scrollElement, virtualizer]);
   const totalSize = scrollElement ? virtualizer.getTotalSize() : 0;
   const maximumScrollOffset = scrollElement
     ? Math.max(totalSize - scrollElement.clientHeight, 0)

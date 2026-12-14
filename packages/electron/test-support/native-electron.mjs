@@ -40,6 +40,12 @@ export function installNativeElectron({ directory, app: appOverrides = {}, fetch
     static getFocusedWindow() { return BrowserWindow.getAllWindows().at(-1) || null; }
     isDestroyed() { return this.destroyed === true; }
     isVisible() { return true; }
+    isFocused() { return true; }
+    setAlwaysOnTop() {}
+    setVisibleOnAllWorkspaces() {}
+    showInactive() {}
+    hide() {}
+    setBounds() {}
     isMinimized() { return false; }
     isMaximized() { return false; }
     isFullScreen() { return false; }
@@ -73,8 +79,8 @@ export function installNativeElectron({ directory, app: appOverrides = {}, fetch
     protocol: { registerSchemesAsPrivileged() {}, handle() {} },
     safeStorage: {},
     screen: {
-      getAllDisplays: () => [{ bounds: { x: 0, y: 0, width: 1920, height: 1080 } }],
-      getPrimaryDisplay: () => ({ workAreaSize: { width: 1920, height: 1080 } }),
+      getAllDisplays: () => [{ bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1080 } }],
+      getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1080 }, workAreaSize: { width: 1920, height: 1080 } }),
     },
     session: { defaultSession: nativeSession, fromPartition: () => nativeSession },
     shell: {}, webContents: {},

@@ -21,6 +21,14 @@ const session = (id: string, directory: string | null): Session => {
 };
 
 describe('projectSidebarActiveSessions', () => {
+  test('keeps a busy CLI session in an external linked worktree until it finishes', () => {
+    const cli = { ...session('cli', '/Users/techflow/Documents/mittr-craft-lanes/companion-2'), projectID: 'git-project' };
+    const input = { globalActiveSessions: [cli], liveSessions: [], knownDirectories: new Set(['/Users/techflow/Documents/mittr-craft']), isVSCode: false, activeSessionIds: new Set(['cli']) };
+    expect(buildSidebarSessionProjection({ ...input, pinnedSessionIds: new Set(), sessionOrderRanks: new Map() }).orderedSessions.map(entry => entry.id)).toEqual(['cli']);
+    expect(projectSidebarActiveSessions(input).map(entry => entry.id)).toEqual(['cli']);
+    expect(projectSidebarActiveSessions({ ...input, activeSessionIds: new Set() })).toEqual([]);
+    expect(projectSidebarActiveSessions({ ...input, isVSCode: true })).toEqual([]);
+  });
   test('admits project descendants but not sibling prefixes or differently cased host paths', () => {
     expect(projectSidebarActiveSessions({
       globalActiveSessions: [session('child', '/Kept/subdir'), session('sibling', '/Kept-other'), session('case', '/kept')],

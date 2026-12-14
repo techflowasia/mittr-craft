@@ -36,6 +36,7 @@ export const COMPANION_MOODS = ['idle', 'working', 'asking', 'celebrate', 'alert
 
 export const COMPANION_NOTIFICATION_TTL_MS = 15_000;
 export const COMPANION_SLEEPY_AFTER_MS = 5 * 60_000;
+export const COMPANION_CELEBRATE_TTL_MS = 10 * 60_000;
 
 const CompanionSessionSchema = z.object({
   id: z.string().catch(''),
@@ -124,6 +125,7 @@ const isErrorNotification = (notification) => {
 export const deriveCompanionState = ({
   snapshot = null,
   notification = null,
+  completedSessionIds = null,
   idleSinceMs = 0,
   nowMs = Date.now(),
 } = {}) => {
@@ -204,7 +206,7 @@ export const deriveCompanionState = ({
   }
 
   // 5. Finished sessions with unseen updates.
-  const unseen = sessions.filter((s) => s.unseen > 0);
+  const unseen = sessions.filter((s) => s.unseen > 0 && (completedSessionIds === null || completedSessionIds.has(s.id)));
   if (unseen.length > 0) {
     const first = unseen[0];
     const extra = unseen.length > 1 ? ` (+อีก ${unseen.length - 1})` : '';

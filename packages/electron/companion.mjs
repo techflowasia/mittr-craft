@@ -9,10 +9,10 @@ import path from 'node:path';
 import { app, BrowserWindow, ipcMain, nativeImage, screen } from 'electron';
 import {
   COMPANION_MOODS,
+  COMPANION_CELEBRATE_TTL_MS,
   COMPANION_NOTIFICATION_TTL_MS as NOTIFICATION_TTL_MS,
   COMPANION_SLEEPY_AFTER_MS as SLEEPY_AFTER_MS,
   deriveCompanionState,
-  hasVisibleCompanionAppWindow,
   isCompanionAppWindow,
   parseCompanionAction,
   parseCompanionNotification,
@@ -776,7 +776,7 @@ const buildCompanionHtml = (scale = 1) => {
 </html>`;
 };
 
-export const createCompanionController = ({ assetsDir, preloadPath, onAction, dataDir = process.env.OPENCHAMBER_DATA_DIR }) => {
+export const createCompanionController = ({ assetsDir, preloadPath, onAction, onConfigurationChange, dataDir = process.env.OPENCHAMBER_DATA_DIR }) => {
   const builtinSprites = loadSpriteDataUrls(assetsDir);
   let sprites = builtinSprites;
   if (!sprites) {
@@ -786,9 +786,12 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
   let win = null;
   let rendererReady = false;
   let shouldShow = false;
+  let hadAppWindow = false;
   let dismissedForCurrentHide = false;
   let lastSnapshot = { sessions: [], approvals: [] };
   let lastNotification = null;
+  const completions = new Map();
+  let appActive = BrowserWindow.getAllWindows().filter(isCompanionAppWindow).some(window => window.isFocused?.());
   let idleSinceMs = Date.now();
   let expiryTimer = null;
   let sleepyTimer = null;
@@ -836,22 +839,25 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
 
   const pushState = () => {
     if (destroyed) return;
+    for (const [id, at] of completions) {
+      if (Date.now() - at >= COMPANION_CELEBRATE_TTL_MS) {
+        completions.delete(id);
+        idleSinceMs = Date.now();
+      }
+    }
     const derived = deriveCompanionState({
       snapshot: lastSnapshot,
       notification: lastNotification,
+      completedSessionIds: new Set([...completions].filter(([, at]) => Date.now() - at < COMPANION_CELEBRATE_TTL_MS).map(([id]) => id)),
       idleSinceMs,
       nowMs: Date.now(),
     });
     if (characterName !== 'Mittr') derived.title = derived.title.replace(/^Mittr(?=\s)/, () => characterName);
 
     clearTimers();
-    if (lastNotification && Date.now() - lastNotification.receivedAt < NOTIFICATION_TTL_MS) {
-      const remaining = NOTIFICATION_TTL_MS - (Date.now() - lastNotification.receivedAt) + 50;
-      expiryTimer = setTimeout(() => {
-        expiryTimer = null;
-        pushState();
-      }, remaining);
-    }
+    const deadlines = [...completions.values()].map(at => at + COMPANION_CELEBRATE_TTL_MS).filter(at => at > Date.now());
+    if (lastNotification && Date.now() - lastNotification.receivedAt < NOTIFICATION_TTL_MS) deadlines.push(lastNotification.receivedAt + NOTIFICATION_TTL_MS + 1);
+    if (deadlines.length) expiryTimer = setTimeout(pushState, Math.max(1, Math.min(...deadlines) - Date.now()));
 
     if (derived.mood === 'idle' && idleSinceMs > 0) {
       const remaining = Math.max(1000, SLEEPY_AFTER_MS - (Date.now() - idleSinceMs) + 100);
@@ -907,7 +913,7 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
     if (process.platform === 'darwin') {
       try {
         win.setAlwaysOnTop(true, 'floating');
-        win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+        win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
       } catch {
       }
     }
@@ -942,15 +948,21 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
   const syncAppWindows = () => {
     if (destroyed) return;
     const windows = BrowserWindow.getAllWindows().filter(isCompanionAppWindow);
-    shouldShow = windows.length > 0 && !hasVisibleCompanionAppWindow(windows);
+    hadAppWindow ||= windows.length > 0;
+    appActive = windows.some(window => window.isFocused() && window.isVisible() && !window.isMinimized());
+    if (appActive) {
+      completions.clear();
+      lastNotification = null;
+      idleSinceMs = Date.now();
+    }
+    shouldShow = hadAppWindow && !appActive;
     if (!shouldShow) dismissedForCurrentHide = false;
-    if (windows.length === 0 && win && !win.isDestroyed()) win.destroy();
     syncVisibility();
   };
 
   const watchAppWindow = (window) => {
     if (!isCompanionAppWindow(window)) return;
-    for (const event of ['show', 'hide', 'minimize', 'restore', 'closed']) {
+    for (const event of ['show', 'hide', 'minimize', 'restore', 'closed', 'focus', 'blur']) {
       window.on(event, syncAppWindows);
     }
   };
@@ -962,6 +974,9 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
   app.on('browser-window-created', handleWindowCreated);
   app.on('hide', syncAppWindows);
   app.on('show', syncAppWindows);
+  app.on('browser-window-focus', syncAppWindows);
+  app.on('browser-window-blur', syncAppWindows);
+  app.on('activate', syncAppWindows);
   const handleDisplayRemoved = () => {
     if (win && !win.isDestroyed()) win.setBounds(computeInitialPosition(), false);
   };
@@ -975,6 +990,7 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
     const nextKey = JSON.stringify({ enabled, characterName, sprites, scale, position });
     if (configurationKey === nextKey) return;
     configurationKey = nextKey;
+    onConfigurationChange?.();
     if (win && !win.isDestroyed()) win.destroy();
     syncAppWindows();
   };
@@ -1041,19 +1057,40 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
       configurationKey = JSON.stringify({ enabled, characterName, sprites, scale, position });
     }
     if (click) {
-      const state = deriveCompanionState({ snapshot: lastSnapshot, notification: lastNotification, idleSinceMs });
+      const state = deriveCompanionState({ snapshot: lastSnapshot, notification: lastNotification, idleSinceMs, completedSessionIds: new Set([...completions].filter(([, at]) => Date.now() - at < COMPANION_CELEBRATE_TTL_MS).map(([id]) => id)) });
       onAction?.({ type: 'open', sessionId: state.sessionId || '', directory: state.directory || '' });
     }
   };
   ipcMain.on('openchamber:companion-gesture', handleGesture);
 
   return {
+    menuItem: () => ({
+      label: 'Show companion',
+      type: 'checkbox',
+      checked: enabled,
+      click: (item) => {
+        if (!settingsFile) return;
+        let settings = {};
+        try { settings = JSON.parse(fs.readFileSync(settingsFile, 'utf8')); } catch {}
+        fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
+        const temporary = `${settingsFile}.toggle.tmp`;
+        fs.writeFileSync(temporary, JSON.stringify({ ...settings, enabled: item.checked === true }), { mode: 0o600 });
+        fs.renameSync(temporary, settingsFile);
+        reloadConfiguration();
+      },
+    }),
     updateSnapshot: (rawSnapshot) => {
       if (destroyed) return;
       const next = parseCompanionSnapshot(rawSnapshot);
+      const previous = new Map(lastSnapshot.sessions.map(session => [session.id, session]));
+      for (const session of next.sessions) {
+        const before = previous.get(session.id);
+        if (!appActive && before && session.status === 'idle' && (before.status === 'busy' || before.status === 'retry')) completions.set(session.id, Date.now());
+        if (!session.unseen || session.status !== 'idle') completions.delete(session.id);
+      }
       const hasActivity =
         next.approvals.length > 0 ||
-        next.sessions.some((s) => s.status === 'busy' || s.status === 'retry' || s.hasError || s.unseen > 0);
+        next.sessions.some((s) => s.status === 'busy' || s.status === 'retry' || s.hasError);
       if (hasActivity) {
         idleSinceMs = 0;
       } else if (idleSinceMs === 0) {
@@ -1067,6 +1104,7 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
       if (destroyed) return;
       const parsed = parseCompanionNotification(payload, Date.now());
       if (!parsed) return;
+      if (appActive) return;
       lastNotification = parsed;
       idleSinceMs = 0;
       pushState();
@@ -1089,9 +1127,12 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
       app.removeListener('browser-window-created', handleWindowCreated);
       app.removeListener('hide', syncAppWindows);
       app.removeListener('show', syncAppWindows);
+      app.removeListener('browser-window-focus', syncAppWindows);
+      app.removeListener('browser-window-blur', syncAppWindows);
+      app.removeListener('activate', syncAppWindows);
       screen.removeListener?.('display-removed', handleDisplayRemoved);
       for (const window of BrowserWindow.getAllWindows().filter(isCompanionAppWindow)) {
-        for (const event of ['show', 'hide', 'minimize', 'restore', 'closed']) {
+        for (const event of ['show', 'hide', 'minimize', 'restore', 'closed', 'focus', 'blur']) {
           window.removeListener(event, syncAppWindows);
         }
       }
