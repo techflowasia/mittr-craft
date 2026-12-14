@@ -27,6 +27,7 @@
       ]
     }
   ],
+  "asarUnpack": ["product-plugins/node_modules/**"],
   "extraResources": [
     {
       "from": "resources/companion",

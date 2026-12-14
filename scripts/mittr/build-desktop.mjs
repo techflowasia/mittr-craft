@@ -39,6 +39,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { z } from 'zod';
@@ -125,7 +126,7 @@ export const mergeBuilderConfig = (base, overlay) => {
     const merged = { ...from };
     for (const [key, value] of Object.entries(over)) {
       const childPath = [...keyPath, key];
-      if (keyPath.length === 0 && FILE_SET_KEYS.has(key) && Array.isArray(value) && Array.isArray(merged[key])) {
+      if (keyPath.length === 0 && (FILE_SET_KEYS.has(key) || key === 'asarUnpack') && Array.isArray(value) && Array.isArray(merged[key])) {
         merged[key] = mergeFileSets(merged[key], value);
       } else if (isPlainObject(value) && isPlainObject(merged[key])) {
         merged[key] = mergeLevel(merged[key], value, childPath);
@@ -491,10 +492,36 @@ export const verifyPackedApp = ({ appPath, scan }) => {
 };
 
 export const buildServerPlugin = ({ bun, outfile, metafile }) => {
+  const copied = new Set();
+  const stageDependency = (name, from) => {
+    let manifest;
+    try {
+      const require = createRequire(from);
+      try { manifest = require.resolve(name.startsWith('@img/sharp-') ? `${name}/package` : `${name}/package.json`); }
+      catch {
+        let directory = path.dirname(require.resolve(name));
+        while (!fs.existsSync(path.join(directory, 'package.json'))) {
+          const parent = path.dirname(directory);
+          if (parent === directory) throw new Error(`Cannot locate dependency ${name}`);
+          directory = parent;
+        }
+        manifest = path.join(directory, 'package.json');
+      }
+    }
+    catch (error) { if (name.startsWith('@img/sharp-')) return; throw error; }
+    if (copied.has(name)) return;
+    copied.add(name);
+    const destination = path.join(path.dirname(outfile), 'node_modules', name);
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    fs.cpSync(path.dirname(manifest), destination, { recursive: true, dereference: true });
+    const pkg = readJson(manifest);
+    for (const dependency of Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies })) stageDependency(dependency, manifest);
+  };
+  stageDependency('sharp', path.join(repoRoot, 'packages/mittr-server/package.json'));
   run(bun, [
     'build', serverPluginEntry,
     '--target=node', '--format=esm',
-    '--external', 'electron', '--external', '@openchamber/web', '--external', '@openchamber/web/*',
+    '--external', 'electron', '--external', 'sharp', '--external', '@openchamber/web', '--external', '@openchamber/web/*',
     '--outfile', outfile,
     `--metafile=${metafile}`,
   ], repoRoot);

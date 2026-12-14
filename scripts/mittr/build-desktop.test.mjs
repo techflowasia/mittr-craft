@@ -153,7 +153,7 @@ test('the brand overlay keeps upstream packaging and changes only our keys', () 
   assert.equal(merged.publish, null);
   assert.equal(merged.afterPack, '../../scripts/mittr/after-pack.cjs');
   assert.equal(path.resolve(repoRoot, 'packages/electron', merged.afterPack), path.join(repoRoot, 'scripts/mittr/after-pack.cjs'));
-  assert.deepEqual(merged.asarUnpack, upstream.asarUnpack);
+  assert.deepEqual(merged.asarUnpack, [...upstream.asarUnpack, 'product-plugins/node_modules/**']);
   assert.deepEqual(merged.mac.target, upstream.mac.target);
   assert.equal(merged.mac.entitlements, upstream.mac.entitlements);
   assert.equal(merged.mac.icon, '../../brand/icons/icon.icns');
@@ -525,13 +525,16 @@ test('the build ends by checking the packed licence and running the brand-leak s
   assert.throws(() => verifyPackedApp({ appPath: bare.appPath, scan: () => 0 }), /no LICENSE\.openchamber\.txt/);
 });
 
-test('the server plugin is built from source with the engine outbound switches, and a bundle older than its sources fails the build', (t) => {
+test('the server plugin is built from source with the engine outbound switches, and a bundle older than its sources fails the build', async (t) => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'plugin-bundle-'));
   t.after(() => fs.rmSync(out, { recursive: true, force: true }));
   const bundle = path.join(out, 'mittr-server.mjs');
   const metafile = path.join(out, 'meta.json');
 
   buildServerPlugin({ bun: resolveBunExecutable(), outfile: bundle, metafile });
+  const stagedRequire = createRequire(bundle);
+  const decoded = await stagedRequire('sharp')({ create: { width: 1, height: 1, channels: 4, background: '#fff' } }).png().toBuffer();
+  assert.equal((await stagedRequire('sharp')(decoded).metadata()).width, 1);
 
   const text = fs.readFileSync(bundle, 'utf8');
   assert.ok(text.includes('OPENCODE_DISABLE_MODELS_FETCH') && text.includes('OPENCODE_DISABLE_AUTOUPDATE'));

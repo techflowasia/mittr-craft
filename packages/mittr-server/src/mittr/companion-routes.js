@@ -1,0 +1,82 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import sharp from 'sharp';
+import { jsonBody } from './json-body.js';
+import { isLocalRequest } from './tools/control-routes.js';
+
+const MOODS = ['idle', 'working', 'asking', 'alert', 'celebrate', 'sleepy'];
+const FILES = MOODS.flatMap((mood) => [`${mood}.png`, `${mood}-2.png`]);
+const TYPES = { 'image/png': 'png', 'image/jpeg': 'jpeg', 'image/webp': 'webp', 'image/gif': 'gif' };
+const DEFAULTS = { enabled: true, character: 'builtin', name: '' };
+const ROUTE = '/api/mittr/companion';
+
+export function registerCompanionRoutes(app, { express, dataDir, host, requestScope }) {
+  const dir = path.join(dataDir, 'companion');
+  const custom = path.join(dir, 'custom');
+  const settingsFile = path.join(dir, 'settings.json');
+  let queue = Promise.resolve();
+  const local = (req) => isLocalRequest(req, { host, requestScope });
+  const guard = (req, res, next) => local(req) ? next() : res.status(403).json({ error: 'Change companion settings on this computer' });
+  const read = async () => {
+    try {
+      const value = JSON.parse(await fs.readFile(settingsFile, 'utf8'));
+      return { enabled: value.enabled !== false, character: value.character === 'custom' ? 'custom' : 'builtin', name: typeof value.name === 'string' ? value.name.slice(0, 60) : '' };
+    } catch { return { ...DEFAULTS }; }
+  };
+  const pictures = async () => {
+    try { return (await fs.readdir(custom)).filter((name) => FILES.includes(name)); }
+    catch { return []; }
+  };
+  const view = async (canChange) => ({ ...await read(), pictures: await pictures(), canChange });
+  const write = async (settings) => {
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(`${settingsFile}.tmp`, JSON.stringify(settings), { mode: 0o600 });
+    await fs.rename(`${settingsFile}.tmp`, settingsFile);
+  };
+  const mutate = (handler) => async (req, res) => {
+    const operation = queue.then(() => handler(req, res));
+    queue = operation.catch(() => {});
+    try { await operation; }
+    catch { if (!res.headersSent) res.status(500).json({ error: 'Could not save companion settings' }); }
+  };
+  app.get(ROUTE, guard, async (req, res) => res.json(await view(local(req))));
+  app.put(ROUTE, guard, jsonBody(express, { limit: '8kb' }), mutate(async (req, res) => {
+    const body = req.body;
+    if (!body || Object.keys(body).some((key) => !['enabled', 'character', 'name'].includes(key))
+      || typeof body.enabled !== 'boolean' || !['builtin', 'custom'].includes(body.character)
+      || typeof body.name !== 'string' || body.name.length > 60) return res.status(400).json({ error: 'Invalid companion settings' });
+    const frames = await pictures();
+    if (body.character === 'custom' && !MOODS.every((mood) => frames.includes(`${mood}.png`))) {
+      return res.status(400).json({ error: 'Add the first picture for all six moods before choosing your character' });
+    }
+    await write({ enabled: body.enabled, character: body.character, name: body.name.trim() });
+    return res.json(await view(true));
+  }));
+  app.post(`${ROUTE}/pictures`, guard, jsonBody(express, { limit: '3mb' }), mutate(async (req, res) => {
+    const { filename, type, data } = req.body ?? {};
+    if (!FILES.includes(filename)) return res.status(400).json({ error: 'Invalid picture slot' });
+    if (!Object.hasOwn(TYPES, type ?? '') || typeof data !== 'string') return res.status(400).json({ error: 'Choose a PNG, JPEG, WebP or GIF picture' });
+    const bytes = Buffer.from(data, 'base64');
+    if (bytes.length > 2 * 1024 * 1024) return res.status(400).json({ error: 'Choose a picture no larger than 2 MB' });
+    let png;
+    try {
+      const image = sharp(bytes, { limitInputPixels: 1024 * 1024, animated: false });
+      const metadata = await image.metadata();
+      if (metadata.format !== TYPES[type] || !metadata.width || !metadata.height || metadata.width > 1024 || metadata.height > 1024) {
+        return res.status(400).json({ error: 'Choose a valid picture no larger than 1024 × 1024 pixels' });
+      }
+      png = await image.png().toBuffer();
+    } catch { return res.status(400).json({ error: 'This picture is broken or larger than 1024 × 1024 pixels' }); }
+    await fs.mkdir(custom, { recursive: true });
+    const target = path.join(custom, filename);
+    await fs.writeFile(`${target}.tmp`, png, { mode: 0o600 });
+    await fs.rename(`${target}.tmp`, target);
+    await write(await read());
+    return res.json(await view(true));
+  }));
+  app.delete(ROUTE, guard, mutate(async (_req, res) => {
+    await write({ ...await read(), character: 'builtin', name: '' });
+    await fs.rm(custom, { recursive: true, force: true });
+    return res.json(await view(true));
+  }));
+}
