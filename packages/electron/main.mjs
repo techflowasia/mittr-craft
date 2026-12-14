@@ -5846,7 +5846,7 @@ app.whenReady().then(async () => {
   setupTray();
   state.companionController = createCompanionController({
     assetsDir: path.join(resourceRoot(), 'companion'),
-    preloadPath: path.join(isDev ? __dirname : app.getAppPath(), 'companion-preload.mjs'),
+    preloadPath: isDev ? path.join(__dirname, 'companion-preload.mjs') : path.join(resourceRoot(), 'companion', 'companion-preload.mjs'),
     onAction: (action) => { void dispatchTrayAction(action.type === 'open'
       ? { ...action, type: action.sessionId ? 'focus-session' : 'show-main-window' }
       : action); },

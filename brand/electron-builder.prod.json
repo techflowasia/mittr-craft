@@ -16,7 +16,6 @@
     }
   ],
   "files": [
-    "companion-preload.mjs",
     "product-plugins/**",
     {
       "from": ".product",
@@ -31,6 +30,10 @@
     {
       "from": "resources/companion",
       "to": "companion"
+    },
+    {
+      "from": "companion-preload.mjs",
+      "to": "companion/companion-preload.mjs"
     },
     {
       "from": "../../brand/icons/icon.ico",

@@ -139,3 +139,11 @@ test('companion applies off, custom pictures and name, and broken custom fallbac
   await new Promise((resolve) => setTimeout(resolve, 350));
   assert.equal(BrowserWindow.getAllWindows().some((window) => window.__ocCompanion), false);
 });
+
+test('both flavors ship the companion preload beside its sprites, outside the app archive', () => {
+  for (const flavor of ['dev', 'prod']) {
+    const config = JSON.parse(fs.readFileSync(path.join(root, `brand/electron-builder.${flavor}.json`), 'utf8'));
+    assert.ok(!config.files.includes('companion-preload.mjs'), flavor);
+    assert.ok(config.extraResources.some((entry) => entry.from === 'companion-preload.mjs' && entry.to === 'companion/companion-preload.mjs'), flavor);
+  }
+});
