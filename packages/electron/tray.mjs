@@ -48,11 +48,12 @@ const toTemplateImage = (p) => {
   return image;
 };
 
-export const createTrayController = ({ idleIconPath, unseenIconPath, breathIconPaths, statusIconPaths, onAction }) => {
+export const createTrayController = ({ idleIconPath, unseenIconPath, breathIconPaths, statusIconPaths, onAction, getCompanionMenuItem }) => {
   let tray = null;
   let lastTitle = null;
   let lastTooltip = null;
   let lastMenuKey = null;
+  let lastSnapshot = {};
 
   const idleFrame = toTemplateImage(idleIconPath);
   const unseenFrame = toTemplateImage(unseenIconPath);
@@ -117,13 +118,17 @@ export const createTrayController = ({ idleIconPath, unseenIconPath, breathIconP
   };
 
   const buildMenu = (snapshot) => {
-    const menu = Menu.buildFromTemplate(buildTrayMenuTemplate(snapshot, { onAction, statusIcons }));
+    const template = buildTrayMenuTemplate(snapshot, { onAction, statusIcons });
+    const companionItem = getCompanionMenuItem?.();
+    if (companionItem) template.splice(template.length - 2, 0, companionItem);
+    const menu = Menu.buildFromTemplate(template);
     menu.on('menu-will-show', () => onAction({ type: 'menu-opened' }));
     return menu;
   };
 
   const update = (rawSnapshot) => {
     const snapshot = rawSnapshot && typeof rawSnapshot === 'object' ? rawSnapshot : {};
+    lastSnapshot = snapshot;
     const sessions = Array.isArray(snapshot.sessions) ? snapshot.sessions : [];
     const approvals = Array.isArray(snapshot.approvals) ? snapshot.approvals : [];
 
@@ -165,5 +170,5 @@ export const createTrayController = ({ idleIconPath, unseenIconPath, breathIconP
     iconState = null;
   };
 
-  return { update, destroy };
+  return { update, destroy, refreshMenu: () => { lastMenuKey = null; update(lastSnapshot); } };
 };

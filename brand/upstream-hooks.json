@@ -1,5 +1,5 @@
 {
-  "packages/electron/companion.mjs": [{ "hook": "companion", "why": "Owns the floating companion window, lifecycle and tray snapshot consumer outside main, appearing only while all app windows are hidden or minimized and closing when none remain. Watches local companion preferences and pictures for live off/custom changes and falls back to Mittr when custom images cannot be decoded." }],
+  "packages/electron/companion.mjs": [{"hook": "companion", "why": "Owns the floating companion lifecycle, inactive-app visibility, bounded completion tracking and live saved preferences, including the shared native menu checkbox, without taking focus or unhiding the app."}],
   "packages/electron/companion-state.mjs": [{ "hook": "companion", "why": "Parses companion state and actions and shares window visibility and counting rules without importing Electron." }],
   "packages/electron/companion-state.test.mjs": [{ "hook": "companion", "why": "Covers companion mood priority and the twelve required sprite assets." }],
   "packages/electron/companion-windows.test.mjs": [{ "hook": "companion", "why": "Proves hidden and minimized window visibility and excludes the companion from the last app window count." }],
@@ -86,48 +86,7 @@
       "why": "Shows the window through the shell's showWindow, which clears a pending hide; a raw show left the window to vanish on the next full screen."
     }
   ],
-  "packages/electron/main.mjs": [
-    {
-      "hook": "companion",
-      "why": "Creates the companion beside the tray, forwards the same session snapshot and notifications, dispatches its actions through the tray path and excludes its auxiliary window from app lifecycle and focus selection. Companion behavior stays in separate modules and product packaging stays in brand configs."
-    },
-    {
-      "hook": "electron",
-      "why": "A rebranded build has to change the app name, deep-link scheme, user-model id, default desktop port, help links and update feed without patching each constant by hand."
-    },
-    {
-      "hook": "menu",
-      "why": "The native menus take their labels from per-locale tables that spell the app's name inside them (\"About OpenChamber\", \"Über OpenChamber\", the application menu title and so on, in every language), so a product with its own name showed upstream's name in the menu bar."
-    },
-    {
-      "hook": "updater",
-      "why": "A product without an update feed still showed \"Check for updates\" in the application menu, and the renderer's own update checks (the About page, the periodic poll) asked the main process, which refused with \"Updates are not available in this build.\" and put that error on screen."
-    },
-    {
-      "hook": "updater-ui",
-      "why": "A build with no update feed answered update checks with \"no update available\", so the About page, and remote clients asking through the server, reported the app as up to date although nothing was ever checked."
-    },
-    {
-      "hook": "electron-host",
-      "why": "An in-process server plugin needs keychain-backed secrets and its own deep-link hosts, and the desktop shell offered neither, so it now passes plugins a safeStorage secret store and a deep-link handler registry that the dispatcher consults first, without a plugin editing the app's dispatcher."
-    },
-    {
-      "hook": "electron-host",
-      "why": "A plugin that must not act on a request until the person at this Mac agrees (turning on something that runs on its own) had no way to ask through the operating system, where no other process can answer for them, so the desktop shell now also passes plugins confirm(question), which shows a native dialog with the cancel button as the default."
-    },
-    {
-      "hook": "electron-host",
-      "why": "A window brought back for a handled link goes through showWindow, as every other show in the shell does."
-    },
-    {
-      "hook": "desktop-build",
-      "why": "The log library's preload is off: nothing uses it, and it resolved to a path on the machine that built the app."
-    },
-    {
-      "hook": "product",
-      "why": "The in-app browser no longer tells sites the product's own name and version, as upstream's plain user agent intends."
-    }
-  ],
+  "packages/electron/main.mjs": [{"hook": "companion", "why": "Creates the companion beside the tray, forwards the same session snapshot and notifications, dispatches its actions through the tray path and excludes its auxiliary window from app lifecycle and focus selection. Companion behavior stays in separate modules and product packaging stays in brand configs."}, {"hook": "electron", "why": "A rebranded build has to change the app name, deep-link scheme, user-model id, default desktop port, help links and update feed without patching each constant by hand."}, {"hook": "menu", "why": "The native menus take their labels from per-locale tables that spell the app's name inside them (\"About OpenChamber\", \"Über OpenChamber\", the application menu title and so on, in every language), so a product with its own name showed upstream's name in the menu bar."}, {"hook": "updater", "why": "A product without an update feed still showed \"Check for updates\" in the application menu, and the renderer's own update checks (the About page, the periodic poll) asked the main process, which refused with \"Updates are not available in this build.\" and put that error on screen."}, {"hook": "updater-ui", "why": "A build with no update feed answered update checks with \"no update available\", so the About page, and remote clients asking through the server, reported the app as up to date although nothing was ever checked."}, {"hook": "electron-host", "why": "An in-process server plugin needs keychain-backed secrets and its own deep-link hosts, and the desktop shell offered neither, so it now passes plugins a safeStorage secret store and a deep-link handler registry that the dispatcher consults first, without a plugin editing the app's dispatcher."}, {"hook": "electron-host", "why": "A plugin that must not act on a request until the person at this Mac agrees (turning on something that runs on its own) had no way to ask through the operating system, where no other process can answer for them, so the desktop shell now also passes plugins confirm(question), which shows a native dialog with the cancel button as the default."}, {"hook": "electron-host", "why": "A window brought back for a handled link goes through showWindow, as every other show in the shell does."}, {"hook": "desktop-build", "why": "The log library's preload is off: nothing uses it, and it resolved to a path on the machine that built the app."}, {"hook": "product", "why": "The in-app browser no longer tells sites the product's own name and version, as upstream's plain user agent intends."}, {"hook": "companion", "why": "Connects companion preference changes to both native menus and supplies the shared checkbox beside view toggles."}],
   "packages/electron/pairing-deep-link.mjs": [
     {
       "hook": "electron",
@@ -200,12 +159,7 @@
       "why": "The wait before asking again after a no was measured on the wall clock, so setting the system clock backwards could keep a no for as long as the clock had moved; it is now measured on the monotonic clock."
     }
   ],
-  "packages/electron/test-support/native-electron.mjs": [
-    {
-      "hook": "secret-store",
-      "why": "The desktop shell now imports safeStorage for the plugin secret store, so the shared native substitute the electron tests load offers it too."
-    }
-  ],
+  "packages/electron/test-support/native-electron.mjs": [{"hook": "secret-store", "why": "The desktop shell now imports safeStorage for the plugin secret store, so the shared native substitute the electron tests load offers it too."}, {"hook": "companion", "why": "Models focus and complete display bounds for companion lifecycle startup coverage."}],
   "packages/electron/updater-capability.mjs": [
     {
       "hook": "electron",
@@ -1285,5 +1239,11 @@
       "hook": "install-docs",
       "why": "The repository's front page tells the team how to install MittrCraft from this repository's GitHub Releases, ahead of upstream's OpenChamber quick start."
     }
-  ]
+  ],
+  "packages/electron/tray.mjs": [{"hook": "companion", "why": "Supplies and refreshes the companion checkbox from the controller without changing tray snapshots."}],
+  "packages/ui/src/App.tsx": [{"hook": "companion", "why": "Requests a sidebar reveal after an external session open completes."}],
+  "packages/ui/src/components/session/sidebar/list/SessionProjectCollection.tsx": [{"hook": "companion", "why": "Applies the companion reveal projection to the existing sidebar row model."}],
+  "packages/ui/src/components/session/sidebar/SessionSidebarRows.tsx": [{"hook": "companion", "why": "Scrolls external session targets with the existing virtualizer and briefly highlights the revealed row."}],
+  "packages/ui/src/lib/companion/revealSession.ts": [{"hook": "companion", "why": "Keeps external session disclosure projection in an isolated companion module."}],
+  "packages/ui/src/lib/companion/sessionReveal.ts": [{"hook": "companion", "why": "Carries external session reveal requests across asynchronous opening and sidebar mounts."}]
 }

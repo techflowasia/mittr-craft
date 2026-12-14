@@ -5100,6 +5100,7 @@ const buildMacMenu = (locale = 'en') => {
       label: t('view'),
       submenu: [
         { label: t('toggleRightSidebar'), accelerator: 'Cmd+B', click: () => dispatchAction('toggle-right-sidebar') },
+        ...(state.companionController ? [state.companionController.menuItem()] : []),
         { label: t('openGitSidebar'), accelerator: menuKey('open_git_panel', 'Cmd+Shift+G'), click: () => dispatchAction('open-right-sidebar-git') },
         { label: t('openFilesSidebar'), click: () => dispatchAction('open-right-sidebar-files') },
         { type: 'separator' },
@@ -5193,6 +5194,7 @@ const buildAutoHiddenMenu = (locale = 'en') => {
       label: t('view'),
       submenu: [
         roleItem('reload', 'reload'),
+        ...(state.companionController ? [state.companionController.menuItem()] : []),
         roleItem('forceReload', 'forceReload'),
         { label: t('toggleDeveloperTools'), accelerator: menuKey('toggle_developer_tools', 'Ctrl+Alt+I'), click: () => openDevToolsForMenuTarget() },
         { type: 'separator' },
@@ -5594,6 +5596,7 @@ const setupTray = () => {
   try {
     state.trayController = createTrayController({
       ...assets,
+      getCompanionMenuItem: () => state.companionController?.menuItem(),
       onAction: (action) => { void dispatchTrayAction(action); },
     });
     state.trayController.update({ sessions: [], approvals: [] });
@@ -5845,6 +5848,7 @@ app.whenReady().then(async () => {
   }
   setupTray();
   state.companionController = createCompanionController({
+    onConfigurationChange: () => { applyApplicationMenu(); state.trayController?.refreshMenu(); },
     assetsDir: path.join(resourceRoot(), 'companion'),
     preloadPath: isDev ? path.join(__dirname, 'companion-preload.mjs') : path.join(resourceRoot(), 'companion', 'companion-preload.mjs'),
     onAction: (action) => { void dispatchTrayAction(action.type === 'open'
@@ -5852,6 +5856,8 @@ app.whenReady().then(async () => {
       : action); },
   });
   applyDesktopMiniChatGlobalShortcut();
+  applyApplicationMenu();
+  state.trayController?.refreshMenu();
   applyDesktopQuakeModeShortcut();
 
   if ((process.platform === 'darwin' || process.platform === 'win32') && app.isPackaged) {
