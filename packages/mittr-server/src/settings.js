@@ -184,3 +184,44 @@ export const migrateSettingsOnce = async ({ dataDir, upstreamKeys, mittrKeys }) 
   await fs.writeFile(marker, `${new Date().toISOString()}\n`);
   return result ? { renamed: result.renamed, moved: result.moved } : nothing;
 };
+
+export const seedRunningSectionOnce = async ({ dataDir }) => {
+  const file = path.join(dataDir, SETTINGS_FILE);
+  const settings = await readSettings(file) ?? {};
+  const mittr = isPlainObject(settings.mittr) ? settings.mittr : {};
+  if (mittr.runningSectionSeeded === true) return;
+
+  const preferencesFile = path.join(dataDir, 'preferences.json');
+  const preferences = await readSettings(preferencesFile);
+  if (preferences && (preferences.version !== 1 || !isPlainObject(preferences.fields))) {
+    throw new Error('Cannot seed the running section into an invalid preferences document');
+  }
+  const fields = preferences?.fields;
+  const stored = fields?.sidebarSections?.value ?? settings.sidebarSections;
+  const locale = fields?.locale?.value ?? settings.locale;
+  const sections = Array.isArray(stored) ? [...stored] : [];
+  const id = 'mittr-working-now';
+  if (!sections.some((section) => section?.id === id)) {
+    if (sections.filter((section) => section?.kind === 'custom').length >= 24) {
+      throw new Error('Cannot seed the running section while all 24 custom section slots are in use');
+    }
+    sections.unshift({
+      kind: 'custom', id, name: locale === 'th' ? '\u0e01\u0e33\u0e25\u0e31\u0e07\u0e17\u0e33\u0e07\u0e32\u0e19' : 'Working now', grouping: 'time',
+      filter: { states: ['running'], work: [], pins: [], kinds: [], links: [], projectIds: [], folders: [], activity: 'any', text: [] },
+      claims: false, hideWhenEmpty: true,
+    });
+  }
+  for (const builtin of ['pages', 'chats', 'pinned', 'work', 'projects']) {
+    if (!sections.some((section) => section?.kind === 'builtin' && section.id === builtin)) {
+      sections.push({ kind: 'builtin', id: builtin });
+    }
+  }
+  await fs.mkdir(dataDir, { recursive: true });
+  if (preferences) {
+    await writeSettings(preferencesFile, {
+      ...preferences,
+      fields: { ...fields, sidebarSections: { ...fields.sidebarSections, value: sections, updatedAt: Date.now() } },
+    });
+  }
+  await writeSettings(file, { ...settings, sidebarSections: sections, mittr: { ...mittr, runningSectionSeeded: true } });
+};

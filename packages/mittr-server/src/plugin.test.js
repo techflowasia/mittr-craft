@@ -88,10 +88,11 @@ test('setup backs up the prod layout once, migrates settings and serves the engi
     assert.equal(logger.lines.filter((line) => line.includes(where)).length, 1, where);
   }
 
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8')), {
-    desktopLocalPort: 57123,
-    mittr: { voiceStepCap: 3 },
-  });
+  const savedSettings = JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8'));
+  const { sidebarSections, ...savedBase } = savedSettings;
+  assert.deepEqual(savedBase, { desktopLocalPort: 57123, mittr: { voiceStepCap: 3, runningSectionSeeded: true } });
+  assert.equal(sidebarSections[0].name, 'Working now');
+  assert.deepEqual(sidebarSections[0].filter.states, ['running']);
 
   assert.deepEqual(await plugin.engineEnv(), {
     XDG_CONFIG_HOME: path.join(home, '.config', 'mittrcraft', 'engine'),

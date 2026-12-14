@@ -14,7 +14,7 @@ import { ensureGitIdentityStore } from './git-identities.js';
 import { worktreeState } from './goal-guard/checkpoints.js';
 import { createGoalGuard } from './goal-guard/index.js';
 import { setupMittr } from './mittr/index.js';
-import { MITTR_SETTINGS_KEYS, UPSTREAM_SETTINGS_KEYS, migrateSettingsOnce } from './settings.js';
+import { MITTR_SETTINGS_KEYS, UPSTREAM_SETTINGS_KEYS, migrateSettingsOnce, seedRunningSectionOnce } from './settings.js';
 import { registerCompanySignIn } from './ui-auth/routes.js';
 import { SECRET_FILE_VARIABLES, readSecretFiles } from './ui-auth/secret-files.js';
 import { registerBrandedWeb } from './web-brand.js';
@@ -114,6 +114,12 @@ export const setupMittrServer = async ({ dataDir, logger, env, homeDir, context 
     }
   } catch (error) {
     logger.warn('[mittr] could not migrate settings; trying again next start:', error?.message ?? error);
+  }
+
+  try {
+    await seedRunningSectionOnce({ dataDir });
+  } catch (error) {
+    logger.warn('[mittr] could not seed the running section; trying again next start:', error?.message ?? error);
   }
 
   const identities = await ensureGitIdentityStore({ dataDir, homeDir, logger });
