@@ -76,8 +76,8 @@ test('working, error, unseen, idle, and sleepy moods follow priority order and s
       approvals: [],
     },
   });
-  assert.equal(errored.mood, 'alert');
-  assert.equal(errored.sessionId, 's2');
+  assert.equal(errored.mood, 'working');
+  assert.equal(errored.sessionId, 's1');
 
   const working = deriveCompanionState({
     snapshot: {

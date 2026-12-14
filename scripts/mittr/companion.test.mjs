@@ -196,7 +196,7 @@ test('whole-app hiding never shows the companion and unhiding restores minimized
   assert.equal(BrowserWindow.getAllWindows().some((window) => window.__ocCompanion && window.visible), true);
 });
 
-test('dragging and resizing persist across controller restart without opening the app or taking focus', (t) => {
+test('native dragging and resizing persist across controller restart without opening the app or taking focus', async (t) => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'companion-geometry-'));
   const main = new BrowserWindow({ show: false });
   const actions = [];
@@ -208,14 +208,15 @@ test('dragging and resizing persist across controller restart without opening th
   let companion = BrowserWindow.getAllWindows().find((window) => window.__ocCompanion);
   assert.equal(companion.options.focusable, false);
   const gesture = (phase, mode) => ipcMain.emit('openchamber:companion-gesture', { sender: companion.webContents }, { phase, mode });
-  gesture('start', 'move');
-  cursor = { x: -100, y: 50 };
-  gesture('move');
-  gesture('end');
+  companion.setPosition(400, 300);
+  companion.emit('moved');
+  await new Promise(resolve => setTimeout(resolve, 200));
+  const position = JSON.parse(fs.readFileSync(path.join(dataDir, 'companion/settings.json'), 'utf8')).position;
+  assert.deepEqual(position, { x: 400, y: 300, displayId: 1 });
   assert.equal(actions.length, 0);
   const moved = companion.getBounds();
   gesture('start', 'resize');
-  cursor = { x: -38, y: 112 };
+  cursor = { x: 162, y: 162 };
   gesture('end');
   assert.equal(actions.length, 0);
   const saved = JSON.parse(fs.readFileSync(path.join(dataDir, 'companion/settings.json'), 'utf8'));
@@ -228,8 +229,34 @@ test('dragging and resizing persist across controller restart without opening th
   assert.equal(companion.getBounds().x, saved.position.x);
   gesture('start', 'move');
   gesture('end');
-  assert.equal(actions.length, 1);
-  assert.equal(actions[0].type, 'open');
+  assert.equal(actions.length, 0);
+});
+
+test('native drag regions leave the bubble clickable and resize interactive', (t) => {
+  const main = new BrowserWindow({ show: false });
+  const controller = createCompanionController({ assetsDir: path.join(root, 'packages/electron/resources/companion'), preloadPath: '' });
+  t.after(() => { controller.destroy(); main.destroy(); });
+  const companion = BrowserWindow.getAllWindows().find(window => window.__ocCompanion);
+  assert.match(companion.html, /\.character-wrap\s*\{[^}]*-webkit-app-region:\s*drag/);
+  assert.match(companion.html, /\.bubble[^}]*-webkit-app-region:\s*no-drag/);
+  assert.match(companion.html, /\.resize-handle\s*\{[^}]*-webkit-app-region:\s*no-drag/);
+});
+
+test('bubble click still dispatches open for the displayed session', (t) => {
+  const main = new BrowserWindow({ show: false });
+  const actions = [];
+  const controller = createCompanionController({ assetsDir: path.join(root, 'packages/electron/resources/companion'), preloadPath: '', onAction: action => actions.push(action) });
+  t.after(() => { controller.destroy(); main.destroy(); });
+  const companion = BrowserWindow.getAllWindows().find(window => window.__ocCompanion);
+  const elements = new Map();
+  const element = () => ({ style: {}, dataset: {}, classList: { add() {}, remove() {}, toggle() {} }, listeners: {}, addEventListener(name, callback) { this.listeners[name] = callback; }, setAttribute() {}, appendChild() {}, getContext: () => ({}), getBoundingClientRect: () => ({ width: 100, height: 100, left: 0, top: 0 }) });
+  const document = { getElementById(id) { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); }, createElement: element, addEventListener() {} };
+  vm.runInNewContext(companion.html.match(/<script>([\s\S]*?)<\/script>/)[1], {
+    document, window: { matchMedia: () => ({ matches: true }), addEventListener() {}, __OPENCHAMBER_COMPANION__: { onSprites() {}, onScale() {}, onState(callback) { callback({ mood: 'working', sessionId: 'busy', directory: '/project' }); }, ready() {}, sendAction(action) { ipcMain.emit('openchamber:companion-action', { sender: companion.webContents }, action); } } },
+    performance: { now: () => 0 }, requestAnimationFrame() {}, setTimeout() {}, Math,
+  });
+  elements.get('bubble').listeners.click({ target: { closest: () => null } });
+  assert.deepEqual(actions, [{ type: 'open', sessionId: 'busy', directory: '/project' }]);
 });
 
 test('both flavors ship the companion preload beside its sprites, outside the app archive', () => {

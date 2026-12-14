@@ -57,6 +57,78 @@ const setup = () => {
   return { controller, main, dataDir, activate, companion, mood, cleanup: () => { controller.destroy(); fs.rmSync(dataDir, { recursive: true }); } };
 };
 const snapshot = (status, unseen = 0) => ({ sessions: [{ id: 's1', title: 'Work', status, unseen }] });
+const errorSnapshot = () => ({ sessions: [{ id: 's1', title: 'Work', status: 'idle', unseen: 1, hasError: true }] });
+
+test('new work outranks an earlier error but a fresh inactive error interrupts it', () => {
+  const fixture = setup();
+  try {
+    fixture.controller.updateSnapshot(snapshot('busy'));
+    fixture.activate(false);
+    fixture.controller.updateSnapshot(errorSnapshot());
+    expect(fixture.mood()).toBe('alert');
+    const running = { id: 's2', title: 'New work', status: 'busy' };
+    fixture.controller.updateSnapshot({ sessions: [...errorSnapshot().sessions, running] });
+    expect(fixture.mood()).toBe('working');
+    fixture.controller.updateSnapshot({ sessions: [...errorSnapshot().sessions, running, { id: 's3', status: 'busy' }] });
+    fixture.controller.updateSnapshot({ sessions: [...errorSnapshot().sessions, running, { id: 's3', status: 'idle', hasError: true }] });
+    expect(fixture.mood()).toBe('alert');
+  } finally { fixture.cleanup(); }
+});
+
+test('only new inactive errors alert and returning to the app clears them permanently', () => {
+  const fixture = setup();
+  try {
+    fixture.controller.updateSnapshot(errorSnapshot());
+    fixture.activate(false);
+    expect(fixture.mood()).toBe('idle');
+    fixture.controller.updateSnapshot(snapshot('busy'));
+    fixture.controller.updateSnapshot(errorSnapshot());
+    expect(fixture.mood()).toBe('alert');
+    fixture.activate(true);
+    fixture.activate(false);
+    fixture.controller.updateSnapshot(errorSnapshot());
+    expect(fixture.mood()).toBe('idle');
+    fixture.activate(true);
+    fixture.controller.updateSnapshot(snapshot('busy'));
+    fixture.controller.updateSnapshot(errorSnapshot());
+    fixture.activate(false);
+    expect(fixture.mood()).toBe('idle');
+  } finally { fixture.cleanup(); }
+});
+
+test('inactive error expires after ten minutes without another snapshot and stays expired', () => {
+  const original = Date.now;
+  const originalTimeout = globalThis.setTimeout;
+  const originalClearTimeout = globalThis.clearTimeout;
+  const timers = new Map();
+  globalThis.setTimeout = (callback, delay) => {
+    const timer = {};
+    timers.set(timer, { callback, delay });
+    return timer;
+  };
+  globalThis.clearTimeout = timer => { timers.delete(timer); };
+  let now = 1_000_000;
+  Date.now = () => now;
+  const fixture = setup();
+  try {
+    fixture.controller.updateSnapshot(snapshot('busy'));
+    fixture.activate(false);
+    fixture.controller.updateSnapshot(errorSnapshot());
+    expect(fixture.mood()).toBe('alert');
+    const expiry = [...timers.values()].find(timer => timer.delay === 600_000);
+    expect(expiry).toBeDefined();
+    now += 600_000;
+    expiry.callback();
+    expect(fixture.mood()).toBe('idle');
+    fixture.controller.updateSnapshot(errorSnapshot());
+    expect(fixture.mood()).toBe('idle');
+  } finally {
+    fixture.cleanup();
+    Date.now = original;
+    globalThis.setTimeout = originalTimeout;
+    globalThis.clearTimeout = originalClearTimeout;
+  }
+});
 
 test('companion workspace visibility preserves the macOS application process type', () => {
   const fixture = setup();
