@@ -1,4 +1,21 @@
 {
+  "packages/electron/companion.mjs": [{ "hook": "companion", "why": "Owns the floating companion window, lifecycle and tray snapshot consumer outside main, appearing only while all app windows are hidden or minimized and closing when none remain." }],
+  "packages/electron/companion-state.mjs": [{ "hook": "companion", "why": "Parses companion state and actions and shares window visibility and counting rules without importing Electron." }],
+  "packages/electron/companion-state.test.mjs": [{ "hook": "companion", "why": "Covers companion mood priority and the twelve required sprite assets." }],
+  "packages/electron/companion-windows.test.mjs": [{ "hook": "companion", "why": "Proves hidden and minimized window visibility and excludes the companion from the last app window count." }],
+  "packages/electron/companion-preload.mjs": [{ "hook": "companion", "why": "Exposes only companion readiness, state subscription and explicit actions to its isolated renderer." }],
+  "packages/electron/resources/companion/idle.png": [{ "hook": "companion", "why": "First idle companion sprite, shipped through the product builder configuration." }],
+  "packages/electron/resources/companion/idle-2.png": [{ "hook": "companion", "why": "Second idle companion sprite, shipped through the product builder configuration." }],
+  "packages/electron/resources/companion/working.png": [{ "hook": "companion", "why": "First working companion sprite, shipped through the product builder configuration." }],
+  "packages/electron/resources/companion/working-2.png": [{ "hook": "companion", "why": "Second working companion sprite, shipped through the product builder configuration." }],
+  "packages/electron/resources/companion/asking.png": [{ "hook": "companion", "why": "First asking companion sprite, shipped through the product builder configuration." }],
+  "packages/electron/resources/companion/asking-2.png": [{ "hook": "companion", "why": "Second asking companion sprite, shipped through the product builder configuration." }],
+  "packages/electron/resources/companion/alert.png": [{ "hook": "companion", "why": "First alert companion sprite, shipped through the product builder configuration." }],
+  "packages/electron/resources/companion/alert-2.png": [{ "hook": "companion", "why": "Second alert companion sprite, shipped through the product builder configuration." }],
+  "packages/electron/resources/companion/celebrate.png": [{ "hook": "companion", "why": "First celebrate companion sprite, shipped through the product builder configuration." }],
+  "packages/electron/resources/companion/celebrate-2.png": [{ "hook": "companion", "why": "Second celebrate companion sprite, shipped through the product builder configuration." }],
+  "packages/electron/resources/companion/sleepy.png": [{ "hook": "companion", "why": "First sleepy companion sprite, shipped through the product builder configuration." }],
+  "packages/electron/resources/companion/sleepy-2.png": [{ "hook": "companion", "why": "Second sleepy companion sprite, shipped through the product builder configuration." }],
   "bun.lock": [
     {
       "hook": "lockfile",
@@ -70,6 +87,10 @@
     }
   ],
   "packages/electron/main.mjs": [
+    {
+      "hook": "companion",
+      "why": "Creates the companion beside the tray, forwards the same session snapshot and notifications, dispatches its actions through the tray path and excludes its auxiliary window from app lifecycle and focus selection. Companion behavior stays in separate modules and product packaging stays in brand configs."
+    },
     {
       "hook": "electron",
       "why": "A rebranded build has to change the app name, deep-link scheme, user-model id, default desktop port, help links and update feed without patching each constant by hand."
