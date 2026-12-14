@@ -23,15 +23,25 @@ const WINDOW_WIDTH = 312;
 const WINDOW_HEIGHT = 244;
 const SCREEN_MARGIN = 20;
 
-const loadSpriteDataUrls = (assetsDir) => {
+const SPRITE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
+const findSprite = (assetsDir, slot) => Object.keys(SPRITE_TYPES).map((extension) => path.join(assetsDir, `${slot}.${extension}`)).find((file) => fs.existsSync(file));
+const loadSpriteDataUrls = (assetsDir, validate = false) => {
+  const load = (file) => {
+    if (validate) {
+      const image = nativeImage.createFromPath(file);
+      const size = image.getSize();
+      if (image.isEmpty() || !size.width || !size.height || size.width > 1024 || size.height > 1024) throw new Error('Invalid companion picture');
+    }
+    return `data:${SPRITE_TYPES[path.extname(file).slice(1)]};base64,${fs.readFileSync(file).toString('base64')}`;
+  };
   const sprites = {};
   for (const mood of COMPANION_MOODS) {
-    const frame1Path = path.join(assetsDir, `${mood}.png`);
-    if (!fs.existsSync(frame1Path)) return null;
-    const frame1 = `data:image/png;base64,${fs.readFileSync(frame1Path).toString('base64')}`;
-    const frame2Path = path.join(assetsDir, `${mood}-2.png`);
-    const frame2 = fs.existsSync(frame2Path)
-      ? `data:image/png;base64,${fs.readFileSync(frame2Path).toString('base64')}`
+    const frame1Path = findSprite(assetsDir, mood);
+    if (!frame1Path) return null;
+    const frame1 = load(frame1Path);
+    const frame2Path = findSprite(assetsDir, `${mood}-2`);
+    const frame2 = frame2Path
+      ? load(frame2Path)
       : frame1;
     sprites[mood] = [frame1, frame2];
   }
@@ -766,16 +776,8 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
     if (settings?.character === 'custom' && dataDir) {
       try {
         const customDir = path.join(dataDir, 'companion', 'custom');
-        for (const mood of COMPANION_MOODS) {
-          for (const suffix of ['', '-2']) {
-            const file = path.join(customDir, `${mood}${suffix}.png`);
-            if (suffix && !fs.existsSync(file)) continue;
-            const image = nativeImage.createFromPath(file);
-            const size = image.getSize();
-            if (image.isEmpty() || size.width > 1024 || size.height > 1024) throw new Error('Invalid companion picture');
-          }
-        }
-        sprites = loadSpriteDataUrls(customDir) || builtinSprites;
+        sprites = loadSpriteDataUrls(customDir, true);
+        if (!sprites) throw new Error('Missing companion picture');
         characterName = typeof settings.name === 'string' && settings.name.trim() ? settings.name.trim().slice(0, 60) : 'Mittr';
       } catch {
         sprites = builtinSprites;
@@ -944,7 +946,7 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
     syncAppWindows();
   };
   configurationKey = JSON.stringify({ enabled, characterName, sprites });
-  const watchedFiles = settingsFile ? [settingsFile, ...COMPANION_MOODS.flatMap((mood) => ['', '-2'].map((suffix) => path.join(dataDir, 'companion', 'custom', `${mood}${suffix}.png`)))] : [];
+  const watchedFiles = settingsFile ? [settingsFile, ...COMPANION_MOODS.flatMap((mood) => ['', '-2'].flatMap((suffix) => Object.keys(SPRITE_TYPES).map((extension) => path.join(dataDir, 'companion', 'custom', `${mood}${suffix}.${extension}`))))] : [];
   for (const file of watchedFiles) fs.watchFile(file, { interval: 250, persistent: false }, reloadConfiguration);
 
   const handleReady = (event) => {

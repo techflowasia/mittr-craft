@@ -37,7 +37,7 @@ class BrowserWindow extends EventEmitter {
 
 globalThis.__companionElectron = {
   app, ipcMain, BrowserWindow,
-  nativeImage: { createFromPath: (file) => ({ isEmpty: () => !fs.existsSync(file) || !fs.readFileSync(file).subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])), getSize: () => ({ width: 8, height: 8 }) }) },
+  nativeImage: { createFromPath: (file) => ({ isEmpty: () => !fs.existsSync(file) || !(/^(89504e470d0a1a0a|474946383961)/.test(fs.readFileSync(file).toString('hex'))), getSize: () => ({ width: 8, height: 8 }) }) },
   screen: { getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1280, height: 800 } }) },
 };
 const hooks = registerHooks({
@@ -117,9 +117,17 @@ test('companion applies off, custom pictures and name, and broken custom fallbac
   assert.equal(companion?.visible, true);
   const spriteSet = JSON.parse(companion.html.match(/const SPRITES = (.*);/)[1]);
   assert.equal(spriteSet.idle[0], spriteSet.idle[1]);
+  fs.unlinkSync(path.join(dataDir, 'companion/custom/idle.png'));
+  fs.writeFileSync(path.join(dataDir, 'companion/custom/idle.gif'), Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'));
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  companion = BrowserWindow.getAllWindows().find((window) => window.__ocCompanion);
+  const mixedSprites = JSON.parse(companion.html.match(/const SPRITES = (.*);/)[1]);
+  assert.match(mixedSprites.idle[0], /^data:image\/gif;base64,/);
+  assert.equal(mixedSprites.idle[0], mixedSprites.idle[1]);
+  assert.match(mixedSprites.working[0], /^data:image\/png;base64,/);
   ipcMain.emit('openchamber:companion-ready', { sender: companion.webContents });
   assert.match(companion.messages.at(-1)[1].title, /Robin/);
-  fs.writeFileSync(path.join(dataDir, 'companion/custom/idle.png'), 'broken');
+  fs.writeFileSync(path.join(dataDir, 'companion/custom/idle.gif'), 'broken');
   await new Promise((resolve) => setTimeout(resolve, 350));
   companion = BrowserWindow.getAllWindows().find((window) => window.__ocCompanion);
   ipcMain.emit('openchamber:companion-ready', { sender: companion.webContents });
