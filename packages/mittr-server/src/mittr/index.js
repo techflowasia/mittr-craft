@@ -12,6 +12,7 @@ import { mittrClientHeader, withMittrClientHeader } from './client-header.js';
 import { catalogCachePath, createCatalogCache } from './catalog-cache.js';
 import { registerMittrCatalogRoutes } from './catalog-routes.js';
 import { registerChatSettingsRoutes } from './chat-settings-routes.js';
+import { registerCompanionRoutes } from './companion-routes.js';
 import { registerAppearanceSettingsRoutes } from './appearance-settings-routes.js';
 import { syncDefaultModel } from './default-model.js';
 import { createEnablementStore } from './enablement.js';
@@ -719,6 +720,7 @@ export function setupMittr(context, {
   const suggestionStyle = createSuggestionStyle({ register: context.registerSuggestionStyle, logger });
   void suggestionStyle.load(() => mittrSettings.read());
   registerChatSettingsRoutes(app, { express, host, requestScope, mittrSettings, suggestionStyle, logger });
+  registerCompanionRoutes(app, { express, dataDir, host, requestScope });
   registerAppearanceSettingsRoutes(app, { express, host, requestScope, mittrSettings, logger });
   registerGoalSettingsRoutes(app, { express, host, requestScope, mittrSettings, logger });
 

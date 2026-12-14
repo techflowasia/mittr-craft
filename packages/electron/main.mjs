@@ -19,6 +19,8 @@ import { replaceFileWithRetry } from './windows-file-replace.mjs';
 import { persistMainWindowState } from './window-state.mjs';
 import { attachWindowEvents, isNativeWindowVisible } from './window-events.mjs';
 import { createTrayController } from './tray.mjs';
+import { createCompanionController } from './companion.mjs';
+import { isCompanionAppWindow } from './companion-state.mjs';
 import { createHostConfirm } from './host-confirm.mjs';
 import { createSafeStorageSecretStore } from './secret-store.mjs';
 import { createDeepLinkRegistry } from './deep-link-registry.mjs';
@@ -334,6 +336,7 @@ const state = {
   sshStatuses: new Map(),
   sshLogs: new Map(),
   trayController: null,
+  companionController: null,
   trayFocusListener: null,
   lastFocusedWindowId: null,
   keepAwakeBlockerId: null,
@@ -474,6 +477,9 @@ const prepareForQuit = () => {
   state.quitConfirmed = true;
   state.installingUpdate = false;
   state.quitConfirmationPending = false;
+
+  state.companionController?.destroy();
+  state.companionController = null;
 
   if (state.trayController) {
     try {
@@ -1245,7 +1251,7 @@ const isAnyWindowFocused = () =>
   );
 
 const focusForegroundWindow = () => {
-  const windows = BrowserWindow.getAllWindows().filter((window) => !window.isDestroyed());
+  const windows = BrowserWindow.getAllWindows().filter(isCompanionAppWindow);
   if (windows.length === 0) return;
   const target = state.mainWindow && !state.mainWindow.isDestroyed()
     ? state.mainWindow
@@ -1799,7 +1805,7 @@ const emitToAllWindows = (event, detail) => {
 };
 
 const primaryEventWindow = () => {
-  const windows = BrowserWindow.getAllWindows().filter((window) => !window.isDestroyed());
+  const windows = BrowserWindow.getAllWindows().filter(isCompanionAppWindow);
   if (windows.length === 0) return null;
   return (state.mainWindow && !state.mainWindow.isDestroyed())
     ? state.mainWindow
@@ -2119,9 +2125,9 @@ const applyApplicationMenu = () => {
 
 const getMenuTargetWindow = () => {
   const focused = BrowserWindow.getFocusedWindow();
-  if (focused && !focused.isDestroyed()) return focused;
+  if (isCompanionAppWindow(focused)) return focused;
   if (state.mainWindow && !state.mainWindow.isDestroyed()) return state.mainWindow;
-  const [firstWindow] = BrowserWindow.getAllWindows();
+  const [firstWindow] = BrowserWindow.getAllWindows().filter(isCompanionAppWindow);
   return firstWindow && !firstWindow.isDestroyed() ? firstWindow : null;
 };
 
@@ -2529,7 +2535,7 @@ const createBrowserWindow = ({ label, restoreGeometry, url, runtimeConfig = {}, 
 
     if (process.platform === 'darwin' && !state.quitRequested) {
       const remainingVisible = BrowserWindow.getAllWindows().filter(
-        (window) => !window.isDestroyed() && window.isVisible() && !isBrowserPanelPopup(window),
+        (window) => isCompanionAppWindow(window) && window.isVisible() && !isBrowserPanelPopup(window),
       ).length;
 
       if (remainingVisible <= 1) {
@@ -2549,7 +2555,7 @@ const createBrowserWindow = ({ label, restoreGeometry, url, runtimeConfig = {}, 
       mainWindowSessionLinkGate.documentReplaced();
       state.mainWindow = null;
     }
-    if (BrowserWindow.getAllWindows().length === 0) {
+    if (!BrowserWindow.getAllWindows().some(isCompanionAppWindow)) {
       if (process.platform !== 'darwin') {
         if (state.updateInstallPending) {
           log.info('[electron] last window closed while an update install is pending; leaving the exit to the installer');
@@ -4272,6 +4278,7 @@ const handleInvoke = async (browserWindow, command, args = {}) => {
         )
         : null;
       maybeShowNativeNotification(stampForwardedNotification(args, senderHostId));
+      state.companionController?.notify(args);
       return null;
     }
 
@@ -4310,6 +4317,7 @@ const handleInvoke = async (browserWindow, command, args = {}) => {
       return null;
 
     case 'desktop_tray_update':
+      state.companionController?.updateSnapshot(args || {});
       if (state.trayController) {
         try {
           state.trayController.update(args || {});
@@ -5532,10 +5540,10 @@ ipcMain.handle('openchamber:file:grant-existing', async (event, filePath) => {
 const TRAY_BREATH_FRAMES = [0, 3, 6, 9, 12, 15];
 const resolveTraySurface = () => {
   const focused = BrowserWindow.getFocusedWindow();
-  if (focused && !focused.isDestroyed()) return focused;
+  if (isCompanionAppWindow(focused)) return focused;
   if (state.lastFocusedWindowId != null) {
     const remembered = BrowserWindow.fromId(state.lastFocusedWindowId);
-    if (remembered && !remembered.isDestroyed()) return remembered;
+    if (isCompanionAppWindow(remembered)) return remembered;
   }
   return null;
 };
@@ -5591,7 +5599,7 @@ const setupTray = () => {
     state.trayController.update({ sessions: [], approvals: [] });
     if (!state.trayFocusListener) {
       state.trayFocusListener = (_event, browserWindow) => {
-        if (browserWindow && !browserWindow.isDestroyed()) {
+        if (isCompanionAppWindow(browserWindow)) {
           state.lastFocusedWindowId = browserWindow.id;
         }
       };
@@ -5758,7 +5766,7 @@ const handleSecondInstance = (argv) => {
     ? argv.filter((arg) => typeof arg === 'string' && arg.startsWith(`${DEEP_LINK_PROTOCOL}://`))
     : [];
   if (urls.length > 0) handleDeepLinks(urls);
-  if (BrowserWindow.getAllWindows().length > 0) {
+  if (BrowserWindow.getAllWindows().some(isCompanionAppWindow)) {
     focusForegroundWindow();
   } else {
     void openMainWindow();
@@ -5767,7 +5775,7 @@ const handleSecondInstance = (argv) => {
 
 const handleOpenUrl = (url) => {
   handleDeepLinks([url]);
-  if (BrowserWindow.getAllWindows().length === 0) {
+  if (!BrowserWindow.getAllWindows().some(isCompanionAppWindow)) {
     void openMainWindow();
   }
 };
@@ -5789,7 +5797,7 @@ const replayDeferredAppEvents = () => {
 };
 
 app.on('activate', async () => {
-  const windows = BrowserWindow.getAllWindows().filter((window) => !window.isDestroyed());
+  const windows = BrowserWindow.getAllWindows().filter(isCompanionAppWindow);
   if (windows.length === 0) {
     await openMainWindow();
     return;
@@ -5836,6 +5844,13 @@ app.whenReady().then(async () => {
     void applyDevDockIdentity({ app, electronDir: __dirname, log });
   }
   setupTray();
+  state.companionController = createCompanionController({
+    assetsDir: path.join(resourceRoot(), 'companion'),
+    preloadPath: isDev ? path.join(__dirname, 'companion-preload.mjs') : path.join(resourceRoot(), 'companion', 'companion-preload.mjs'),
+    onAction: (action) => { void dispatchTrayAction(action.type === 'open'
+      ? { ...action, type: action.sessionId ? 'focus-session' : 'show-main-window' }
+      : action); },
+  });
   applyDesktopMiniChatGlobalShortcut();
   applyDesktopQuakeModeShortcut();
 

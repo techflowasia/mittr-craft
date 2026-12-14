@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,6 +9,12 @@ import { fileURLToPath } from 'node:url';
 import { BUILD_ROOT_PLACEHOLDER, findBuildPaths, stripBuildPaths, verifyNoBuildPaths } from './build-paths.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+test('companion runtime modules pass the desktop syntax check', () => {
+  for (const module of ['companion.mjs', 'companion-state.mjs', 'companion-preload.mjs']) {
+    execFileSync(process.execPath, ['--check', path.join(repoRoot, 'packages/electron', module)]);
+  }
+});
 
 const tempTree = (t, files) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mittr-build-paths-'));

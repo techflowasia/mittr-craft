@@ -28,6 +28,14 @@
   ],
   "extraResources": [
     {
+      "from": "resources/companion",
+      "to": "companion"
+    },
+    {
+      "from": "companion-preload.mjs",
+      "to": "companion/companion-preload.mjs"
+    },
+    {
       "from": "../../brand/icons/icon.ico",
       "to": "icons/icon.ico"
     },
