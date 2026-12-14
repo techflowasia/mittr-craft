@@ -617,14 +617,14 @@ const VisibleSessionProjects: React.FC<SessionProjectCollectionProps> = ({ topol
     if (customTimeSections) {
       all = orderSidebarWorks(getTimeOrderedSessions(), workIndex, (session) => (
         !session.time?.archived && !isChatDirectoryPath(session.directory)
-      ), worktreeArchiveAnchors);
+      ), worktreeArchiveAnchors, sessionRootIndex, liveFacts.activeIds);
       const seen = new Set(all.map((ref) => ref.key));
       const unstarted = workIndex.groupWorks.filter((ref) => !seen.has(ref.key));
       const leads = (ref: SidebarWorkRef): boolean => ref.kind === 'group' && Boolean(ref.group.space && liveSpaceIds.has(ref.group.space.id));
       all = [...unstarted.filter(leads), ...all, ...unstarted.filter((ref) => !leads(ref))];
     }
     return { pinned: [...pinnedSessions.map(sessionRef), ...pinnedWorktrees], work: listed, all };
-  }, [collection.orderedSessions, getTimeOrderedSessions, collection.pinnedSessionIds, customTimeSections, draftPlacement, isPinnedWork, liveSpaceIds, openDraftDirectory, openDraftSpaceId, ownership.bySessionId, removingWorktreePaths, rootSessionIds, sessionRootIndex, showPinned, showWork, workIndex, worktreeArchiveAnchors]);
+  }, [collection.orderedSessions, getTimeOrderedSessions, collection.pinnedSessionIds, customTimeSections, draftPlacement, isPinnedWork, liveFacts.activeIds, liveSpaceIds, openDraftDirectory, openDraftSpaceId, ownership.bySessionId, removingWorktreePaths, rootSessionIds, sessionRootIndex, showPinned, showWork, workIndex, worktreeArchiveAnchors]);
   const projectIds = React.useMemo(() => new Set(projectSections.map((section) => section.project.id)), [projectSections]);
   const folderByMember = React.useMemo(() => {
     const byMember = new Map<string, SidebarFolderMembership>();

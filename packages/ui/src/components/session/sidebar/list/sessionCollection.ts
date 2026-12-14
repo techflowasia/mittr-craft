@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Session } from '@/lib/opencode/model';
 import { useLiveSessionsExcluding } from '@/sync/sync-context';
+import { useGlobalSessionStatusStore } from '@/sync/global-session-status';
 import {
   EMPTY_SESSION_ORDER_RANKS,
   orderSessionsByLifecycleScopes,
@@ -24,6 +25,7 @@ type ProjectSidebarActiveSessionsArgs = {
   liveSessions: Session[];
   knownDirectories: Set<string>;
   isVSCode: boolean;
+  activeSessionIds?: ReadonlySet<string>;
 };
 
 type SidebarSessionPartitions = {
@@ -93,6 +95,7 @@ export const projectSidebarActiveSessions = ({
   liveSessions,
   knownDirectories,
   isVSCode,
+  activeSessionIds,
 }: ProjectSidebarActiveSessionsArgs): Session[] => {
   const sessions = [...globalActiveSessions];
   const knownIds = new Set(globalActiveSessions.map((session) => session.id));
@@ -106,7 +109,7 @@ export const projectSidebarActiveSessions = ({
   const partition = partitionSidebarSessions(sessions, isVSCode);
   return keepKnownSessionsWithDescendants(
     partition.projectSessions,
-    (session) => isKnownActiveSessionDirectory(session, knownDirectoryKeys, isVSCode),
+    (session) => isKnownActiveSessionDirectory(session, knownDirectoryKeys, isVSCode) || (!isVSCode && activeSessionIds?.has(session.id) === true),
     partition.chatSessions,
   );
 };
@@ -180,6 +183,7 @@ const buildSidebarSessionStructure = ({
   knownDirectories,
   isVSCode,
   globalStructure,
+  activeSessionIds,
 }: SidebarSessionStructureArgs) => {
   countSyncPerformance('sidebarStructureBuilds');
   const indexedGlobalSessions = globalActiveSessions ?? [];
@@ -188,7 +192,7 @@ const buildSidebarSessionStructure = ({
   const knownDirectoryKeys = new Set([...knownDirectories].map((directory) => isVSCode ? directory.toLowerCase() : directory));
   const projectSessions = keepKnownSessionsWithDescendants(
     partition.projectSessions,
-    (session) => isKnownActiveSessionDirectory(session, knownDirectoryKeys, isVSCode),
+    (session) => isKnownActiveSessionDirectory(session, knownDirectoryKeys, isVSCode) || (!isVSCode && activeSessionIds?.has(session.id) === true),
     partition.chatSessions,
   );
   const sessions = [...projectSessions, ...partition.chatSessions];
@@ -241,12 +245,14 @@ export const buildSidebarSessionProjection = ({
   isVSCode,
   pinnedSessionIds,
   sessionOrderRanks,
+  activeSessionIds,
 }: SidebarSessionProjectionArgs) => {
   const structure = buildSidebarSessionStructure({
     globalActiveSessions,
     liveSessions,
     knownDirectories,
     isVSCode,
+    activeSessionIds,
   });
   const ordering = orderSidebarSessionStructure(structure, pinnedSessionIds, sessionOrderRanks);
   const projectSessionIds = new Set(structure.projectSessions.map((session) => session.id));
@@ -269,6 +275,7 @@ export const useSessionProjectCollection = ({
   isVisible,
 }: UseSessionProjectCollectionArgs) => {
   const globalActiveSessions = useGlobalSessionsStore((state) => state.activeSessions);
+  const activeSessionIds = useGlobalSessionStatusStore((state) => state.activeSessionIds);
   const globalStructure = useGlobalSessionsStore((state) => state.structure);
   const rawArchivedSessions = useGlobalSessionsStore((state) => state.archivedSessions);
   const archivedSessions = React.useMemo(() => {
@@ -291,10 +298,11 @@ export const useSessionProjectCollection = ({
   const structure = React.useMemo(() => buildSidebarSessionStructure({
     globalActiveSessions,
     globalStructure,
+    activeSessionIds,
     liveSessions: liveGapSessions,
     knownDirectories,
     isVSCode,
-  }), [globalActiveSessions, globalStructure, isVSCode, knownDirectories, liveGapSessions]);
+  }), [activeSessionIds, globalActiveSessions, globalStructure, isVSCode, knownDirectories, liveGapSessions]);
   const ordering = React.useMemo(
     () => orderSidebarSessionStructure(structure, pinnedSessionIds, sessionOrderRanks),
     [pinnedSessionIds, sessionOrderRanks, structure],

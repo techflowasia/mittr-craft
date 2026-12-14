@@ -7,6 +7,7 @@ import { opencodeClient } from '@/lib/opencode/client';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { useSessionWarmingStore } from '@/stores/useSessionWarmingStore';
 import { resetSessionOrdering } from '@/sync/session-ordering';
+import { replaceGlobalSessionStatusById, useGlobalSessionStatusStore } from '@/sync/global-session-status';
 import { SyncProvider, useDirectoryStore } from '@/sync/sync-context';
 import { installHookTestDom } from '../test-utils/testDom';
 import { useSessionProjectCollection } from './sessionCollection';
@@ -66,6 +67,7 @@ describe('useSessionProjectCollection archive coverage', () => {
   let restoreSpies: Array<() => void>;
   let restoreWarmingRefresh: () => void;
   let initialGlobalState: ReturnType<typeof useGlobalSessionsStore.getState>;
+  let initialStatusState: ReturnType<typeof useGlobalSessionStatusStore.getState>;
   let previousSurface: typeof window.__OPENCHAMBER_SURFACE__;
 
   const render = async () => {
@@ -89,6 +91,7 @@ describe('useSessionProjectCollection archive coverage', () => {
     previousSurface = window.__OPENCHAMBER_SURFACE__;
     window.__OPENCHAMBER_SURFACE__ = 'desktop';
     initialGlobalState = useGlobalSessionsStore.getState();
+    initialStatusState = useGlobalSessionStatusStore.getState();
     resetSessionOrdering();
     const spies = [
       spyOn(opencodeClient, 'getFilesystemHomeInfo').mockResolvedValue({ home: '/home' }),
@@ -111,11 +114,23 @@ describe('useSessionProjectCollection archive coverage', () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     useGlobalSessionsStore.setState(initialGlobalState, true);
+    useGlobalSessionStatusStore.setState(initialStatusState, true);
     resetSessionOrdering();
     restoreSpies.forEach((restore) => restore());
     restoreWarmingRefresh();
     window.__OPENCHAMBER_SURFACE__ = previousSurface;
     dom.restore();
+  });
+
+  test('reacts to CLI busy and idle status in an external linked worktree without loading that directory', async () => {
+    await render();
+    const cli = session('cli', 20, false, '/Users/techflow/Documents/mittr-craft-lanes/companion-2');
+    await seedGlobal([cli], []);
+    expect(collectionIds('orderedSessions')).not.toContain('cli');
+    await act(async () => replaceGlobalSessionStatusById(new Map([['cli', { directory: cli.directory, status: { type: 'busy' } }]])));
+    expect(collectionIds('orderedSessions')).toContain('cli');
+    await act(async () => replaceGlobalSessionStatusById(new Map([['cli', { directory: cli.directory, status: { type: 'idle' } }]])));
+    expect(collectionIds('orderedSessions')).not.toContain('cli');
   });
 
   test('omits an archived global session when a directory store retains its active copy', async () => {
