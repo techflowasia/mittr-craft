@@ -424,8 +424,6 @@ test('the npm pack of this package, beside only a sibling web and its own depend
   fs.mkdirSync(path.join(packageDir, 'node_modules'));
   const ldapjs = path.dirname(createRequire(path.join(repoRoot, 'packages/mittr-server/package.json')).resolve('ldapjs/package.json'));
   fs.symlinkSync(ldapjs, path.join(packageDir, 'node_modules', 'ldapjs'), 'dir');
-  const sharp = fs.realpathSync(path.join(repoRoot, 'node_modules', 'sharp'));
-  fs.symlinkSync(sharp, path.join(packageDir, 'node_modules', 'sharp'), 'dir');
 
   const repoWeb = path.join(repoRoot, 'packages/web');
   assert.ok(fs.existsSync(path.join(repoWeb, 'build/server')), 'packages/web/build is not built; run bun run --cwd packages/web build:server first');

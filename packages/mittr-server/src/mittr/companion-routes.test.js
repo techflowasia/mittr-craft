@@ -4,37 +4,40 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import express from 'express';
-import sharp from 'sharp';
 import { serve } from './test-helpers.js';
 import { registerCompanionRoutes } from './companion-routes.js';
 
-test('local companion uploads validate type, size, filename and decoded image before storing', async (t) => {
+test('local companion uploads validate type, size, filename and image headers before storing original bytes', async (t) => {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'companion-'));
   t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
   const app = express();
   registerCompanionRoutes(app, { express, dataDir, host: {}, requestScope: () => 'local' });
   const call = await serve(t, app);
-  const png = await sharp({ create: { width: 8, height: 8, channels: 4, background: '#ffffff' } }).png().toBuffer();
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aC2kAAAAASUVORK5CYII=', 'base64');
   const upload = { filename: 'idle.png', type: 'image/png', data: png.toString('base64') };
   assert.deepEqual((await call('GET', '/api/mittr/companion')).body, { enabled: true, character: 'builtin', name: '', pictures: [], canChange: true });
   for (const patch of [
-    { type: 'text/plain' }, { filename: '../idle.png' },
+    { type: 'text/plain' }, { filename: '../idle.png' }, { type: 'image/jpeg' },
+    { data: png.subarray(0, 20).toString('base64') },
     { data: Buffer.alloc(2 * 1024 * 1024 + 1).toString('base64') },
     { data: Buffer.from('broken').toString('base64') },
   ]) assert.equal((await call('POST', '/api/mittr/companion/pictures', { ...upload, ...patch })).status, 400);
   await assert.rejects(fs.stat(path.join(dataDir, 'companion/custom/idle.png')));
-  const oversized = await sharp({ create: { width: 1025, height: 1, channels: 4, background: '#fff' } }).png().toBuffer();
+  const oversized = Buffer.from(png);
+  oversized.writeUInt32BE(1025, 16);
   assert.equal((await call('POST', '/api/mittr/companion/pictures', { ...upload, data: oversized.toString('base64') })).status, 400);
   assert.equal((await call('PUT', '/api/mittr/companion', { enabled: true, character: 'custom', name: 'Robin' })).status, 400);
   for (const mood of ['idle', 'working', 'asking', 'alert', 'celebrate', 'sleepy']) {
     assert.equal((await call('POST', '/api/mittr/companion/pictures', { ...upload, filename: `${mood}.png` })).status, 200);
   }
   assert.equal((await call('PUT', '/api/mittr/companion', { enabled: true, character: 'custom', name: 'Robin' })).status, 200);
-  for (const [type, format] of [['image/jpeg', 'jpeg'], ['image/webp', 'webp'], ['image/gif', 'gif']]) {
-    const data = await sharp(png).toFormat(format).toBuffer();
+  const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+  for (const [type, format, data] of [['image/png', 'png', png], ['image/gif', 'gif', gif]]) {
     assert.equal((await call('POST', '/api/mittr/companion/pictures', { filename: 'idle-2.png', type, data: data.toString('base64') })).status, 200);
-    assert.equal((await sharp(await fs.readFile(path.join(dataDir, 'companion/custom/idle-2.png'))).metadata()).format, 'png');
+    assert.deepEqual(await fs.readFile(path.join(dataDir, `companion/custom/idle-2.${format}`)), data);
   }
+  await assert.rejects(fs.stat(path.join(dataDir, 'companion/custom/idle-2.png')));
+  assert.ok((await call('GET', '/api/mittr/companion')).body.pictures.includes('idle-2.png'));
   assert.equal((await call('PUT', '/api/mittr/companion', { enabled: false, character: 'custom', name: 'Robin' })).body.enabled, false);
   assert.equal((await call('GET', '/api/mittr/companion')).body.enabled, false);
   assert.equal((await call('DELETE', '/api/mittr/companion')).body.character, 'builtin');

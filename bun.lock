@@ -123,7 +123,6 @@
       },
       "dependencies": {
         "ldapjs": "^3.0.7",
-        "sharp": "^0.35.0",
       },
       "devDependencies": {
         "express": "^5.1.0",

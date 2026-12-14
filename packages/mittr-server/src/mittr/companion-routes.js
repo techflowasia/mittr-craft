@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import sharp from 'sharp';
+import { readCompanionImage } from './companion-image.js';
 import { jsonBody } from './json-body.js';
 import { isLocalRequest } from './tools/control-routes.js';
 
@@ -24,7 +24,7 @@ export function registerCompanionRoutes(app, { express, dataDir, host, requestSc
     } catch { return { ...DEFAULTS }; }
   };
   const pictures = async () => {
-    try { return (await fs.readdir(custom)).filter((name) => FILES.includes(name)); }
+    try { return [...new Set((await fs.readdir(custom)).filter((name) => /\.(png|jpg|jpeg|webp|gif)$/.test(name)).map((name) => name.replace(/\.[^.]+$/, '.png')).filter((name) => FILES.includes(name)))]; }
     catch { return []; }
   };
   const view = async (canChange) => ({ ...await read(), pictures: await pictures(), canChange });
@@ -58,19 +58,21 @@ export function registerCompanionRoutes(app, { express, dataDir, host, requestSc
     if (!Object.hasOwn(TYPES, type ?? '') || typeof data !== 'string') return res.status(400).json({ error: 'Choose a PNG, JPEG, WebP or GIF picture' });
     const bytes = Buffer.from(data, 'base64');
     if (bytes.length > 2 * 1024 * 1024) return res.status(400).json({ error: 'Choose a picture no larger than 2 MB' });
-    let png;
+    let image;
     try {
-      const image = sharp(bytes, { limitInputPixels: 1024 * 1024, animated: false });
-      const metadata = await image.metadata();
-      if (metadata.format !== TYPES[type] || !metadata.width || !metadata.height || metadata.width > 1024 || metadata.height > 1024) {
+      image = readCompanionImage(bytes);
+      if (image.type !== type) {
         return res.status(400).json({ error: 'Choose a valid picture no larger than 1024 × 1024 pixels' });
       }
-      png = await image.png().toBuffer();
     } catch { return res.status(400).json({ error: 'This picture is broken or larger than 1024 × 1024 pixels' }); }
     await fs.mkdir(custom, { recursive: true });
-    const target = path.join(custom, filename);
-    await fs.writeFile(`${target}.tmp`, png, { mode: 0o600 });
+    const slot = filename.slice(0, -4);
+    const target = path.join(custom, `${slot}.${image.extension}`);
+    await fs.writeFile(`${target}.tmp`, bytes, { mode: 0o600 });
     await fs.rename(`${target}.tmp`, target);
+    for (const extension of ['png', 'jpg', 'jpeg', 'webp', 'gif']) {
+      if (extension !== image.extension) await fs.rm(path.join(custom, `${slot}.${extension}`), { force: true });
+    }
     await write(await read());
     return res.json(await view(true));
   }));
