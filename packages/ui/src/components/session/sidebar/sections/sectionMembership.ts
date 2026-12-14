@@ -22,7 +22,6 @@ export const resolveVisibleSidebarSections = ({
   draft,
   draftIsNew,
   show,
-  keepWorkInPlace,
   keepPinnedInPlace,
   customSections,
   pages,
@@ -49,7 +48,7 @@ export const resolveVisibleSidebarSections = ({
         case 'pages': return pages && !hidden.has('pages') ? [{ kind: 'pages' }] : [];
         case 'chats': return show.chats ? [{ kind: 'chats' }] : [];
         case 'pinned': return show.pinned ? [{ kind: 'pinned', claims: !keepPinnedInPlace }] : [];
-        case 'work': return show.work ? [{ kind: 'work', claims: !keepWorkInPlace }] : [];
+        case 'work': return [];
         case 'projects': return [{ kind: 'projects' }];
       }
     }

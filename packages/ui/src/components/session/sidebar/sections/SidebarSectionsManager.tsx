@@ -50,7 +50,6 @@ import { normalizePath } from '@/lib/pathNormalization';
 import { useProjectsStore } from '@/stores/useProjectsStore';
 import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import { useSessionFoldersStore } from '@/stores/useSessionFoldersStore';
-import { useUIStore } from '@/stores/useUIStore';
 import { useProjectsInSidebarOrder } from '../list/useProjectsInSidebarOrder';
 import { keepRowInList, ROW_DRAG_AUTO_SCROLL, ROW_SORT_TRANSITION, useRowDragSensors } from '../rowDrag';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
@@ -269,10 +268,7 @@ const SectionRow: React.FC<{ entry: SidebarSectionEntry }> = ({ entry }) => {
   const hiddenSections = useSessionDisplayStore((state) => state.hiddenSections);
   const showChats = useSessionDisplayStore((state) => state.showChatsSection);
   const showPinned = useSessionDisplayStore((state) => state.showPinnedSection);
-  const showWork = useSessionDisplayStore((state) => state.showWorkSection);
-  const keepWorkInPlace = useSessionDisplayStore((state) => state.keepWorkInPlace);
   const keepPinnedInPlace = useSessionDisplayStore((state) => state.keepPinnedInPlace);
-  const sessionWorkEnabled = useUIStore((state) => state.sessionWorkEnabled);
   const name = entry.kind === 'builtin' ? t(BUILTIN_TITLE_KEY[entry.id]) : entry.name;
   let visibility: { shown: boolean; set: (shown: boolean) => void } | null = null;
   if (entry.kind === 'custom' || entry.id === 'pages') {
@@ -281,14 +277,10 @@ const SectionRow: React.FC<{ entry: SidebarSectionEntry }> = ({ entry }) => {
     visibility = { shown: showChats, set: (shown) => { useSessionDisplayStore.getState().setShowChatsSection(shown); void updateDesktopSettings({ sidebarShowChatsSection: shown }); } };
   } else if (entry.id === 'pinned') {
     visibility = { shown: showPinned, set: (shown) => { useSessionDisplayStore.getState().setShowPinnedSection(shown); void updateDesktopSettings({ sidebarShowPinnedSection: shown }); } };
-  } else if (entry.id === 'work' && sessionWorkEnabled) {
-    visibility = { shown: showWork, set: (shown) => { useSessionDisplayStore.getState().setShowWorkSection(shown); void updateDesktopSettings({ sidebarShowWorkSection: shown }); } };
   }
-  if (entry.kind === 'builtin' && entry.id === 'work' && !sessionWorkEnabled) return null;
+  if (entry.kind === 'builtin' && entry.id === 'work') return null;
   let inPlace: { keep: boolean; set: (keep: boolean) => void } | null = null;
-  if (entry.kind === 'builtin' && entry.id === 'work' && showWork) {
-    inPlace = { keep: keepWorkInPlace, set: (keep) => { useSessionDisplayStore.getState().setKeepWorkInPlace(keep); void updateDesktopSettings({ sidebarKeepWorkInPlace: keep }); } };
-  } else if (entry.kind === 'builtin' && entry.id === 'pinned' && showPinned) {
+  if (entry.kind === 'builtin' && entry.id === 'pinned' && showPinned) {
     inPlace = { keep: keepPinnedInPlace, set: (keep) => { useSessionDisplayStore.getState().setKeepPinnedInPlace(keep); void updateDesktopSettings({ sidebarKeepPinnedInPlace: keep }); } };
   }
   return (

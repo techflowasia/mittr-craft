@@ -71,6 +71,14 @@ describe('resolveSidebarSectionMembership', () => {
 
 describe('resolveVisibleSidebarSections', () => {
   const show = { chats: true, pinned: false, work: true };
+  test('never displays the legacy work section even when enabled in saved settings', () => {
+    const visible = resolveVisibleSidebarSections({
+      sections: [{ kind: 'builtin', id: 'work' }, { kind: 'builtin', id: 'projects' }],
+      hiddenSections: [], draft: null, draftIsNew: false, show,
+      keepWorkInPlace: false, keepPinnedInPlace: false, customSections: true, pages: false,
+    });
+    expect(visible).toEqual([{ kind: 'projects' }]);
+  });
   test('follows the saved order and the show toggles, and puts a new draft under Pinned', () => {
     const draft = section('draft');
     const visible = resolveVisibleSidebarSections({
@@ -88,7 +96,6 @@ describe('resolveVisibleSidebarSections', () => {
       { kind: 'chats' },
       { kind: 'pinned', claims: true },
       { kind: 'custom', section: draft, preview: true },
-      { kind: 'work', claims: false },
       { kind: 'projects' },
     ]);
   });

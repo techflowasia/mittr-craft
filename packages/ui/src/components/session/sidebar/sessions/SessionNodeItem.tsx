@@ -314,7 +314,7 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
       goal={goalMark}
       marks={guestMarks.length > 0 ? <GuestRowMarks marks={guestMarks} onOpen={openGuestMark} /> : null}
       badges={rowBadges}
-      doneHint={showDoneHint ? <DoneHintMark /> : null}
+      doneHint={showDoneHint ? <DoneHintMark /> : isInWork ? <span data-session-work-marker="" aria-label={t('sessions.sidebar.work.title')} className="inline-flex shrink-0 text-status-success"><Icon name="eye" className="h-3 w-3" /></span> : null}
       metaPaddingClass={isTimelineRow && alwaysShowActions
         ? (showQuickArchiveAction ? 'pe-13' : 'pe-7')
         : undefined}

@@ -170,7 +170,7 @@ export const MobileSessionRow: React.FC<{
     : null;
   const doneHint = showDoneHint
     ? <Icon name="check" className="size-3.5 shrink-0 text-muted-foreground" aria-label={t('sessions.sidebar.session.work.doneSuggested')} />
-    : null;
+    : work?.inWork ? <Icon name="eye" className="size-3 shrink-0 text-status-success" aria-label={t('sessions.sidebar.work.title')} /> : null;
   const titleText = (
     <span dir="auto" className={cn('block min-w-0 flex-1 truncate oc-ui-start-align typography-ui-label', mobileSessionTitleClass({ active, repeat: row.repeat, unread: showUnread, running: isStreaming, pending: pendingRequests }))}>
       {title}
