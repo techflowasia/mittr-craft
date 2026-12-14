@@ -29,7 +29,7 @@ class Window extends EventEmitter {
   destroy() { this.dead = true; this.emit('closed'); }
   loadURL() {}
   setAlwaysOnTop() {}
-  setVisibleOnAllWorkspaces() {}
+  setVisibleOnAllWorkspaces(visible, options) { (this.workspaceCalls ??= []).push({ visible, options }); }
   setBounds() {}
 }
 const display = { workArea: { x: 0, y: 0, width: 1440, height: 900 } };
@@ -57,6 +57,23 @@ const setup = () => {
   return { controller, main, dataDir, activate, companion, mood, cleanup: () => { controller.destroy(); fs.rmSync(dataDir, { recursive: true }); } };
 };
 const snapshot = (status, unseen = 0) => ({ sessions: [{ id: 's1', title: 'Work', status, unseen }] });
+
+test('companion workspace visibility preserves the macOS application process type', () => {
+  const fixture = setup();
+  try {
+    fixture.activate(false);
+    const window = fixture.companion();
+    expect(window.options.focusable).toBe(false);
+    if (process.platform === 'darwin') {
+      expect(window.workspaceCalls.length).toBeGreaterThan(0);
+      for (const call of window.workspaceCalls) {
+        expect(call.visible).toBe(true);
+        expect(call.options.visibleOnFullScreen).toBe(true);
+        expect(call.options.skipTransformProcessType).toBe(true);
+      }
+    }
+  } finally { fixture.cleanup(); }
+});
 
 test('inactive app shows companion without focus, activation and app hiding hide it', () => {
   const fixture = setup();

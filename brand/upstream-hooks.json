@@ -1,5 +1,5 @@
 {
-  "packages/electron/companion.mjs": [{"hook": "companion", "why": "Owns the floating companion lifecycle, inactive-app visibility, bounded completion tracking and live saved preferences, including the shared native menu checkbox, without taking focus or unhiding the app."}],
+  "packages/electron/companion.mjs": [{"hook": "companion", "why": "Owns the floating companion lifecycle, inactive-app visibility, bounded completion tracking and live saved preferences, including the shared native menu checkbox, without taking focus or unhiding the app."}, {"hook": "companion", "why": "Preserves the macOS application process type when placing the companion on all workspaces, keeping the running app in the Dock."}],
   "packages/electron/companion-state.mjs": [{ "hook": "companion", "why": "Parses companion state and actions and shares window visibility and counting rules without importing Electron." }],
   "packages/electron/companion-state.test.mjs": [{ "hook": "companion", "why": "Covers companion mood priority and the twelve required sprite assets." }],
   "packages/electron/companion-windows.test.mjs": [{ "hook": "companion", "why": "Proves hidden and minimized window visibility and excludes the companion from the last app window count." }],

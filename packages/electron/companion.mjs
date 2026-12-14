@@ -913,7 +913,7 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, on
     if (process.platform === 'darwin') {
       try {
         win.setAlwaysOnTop(true, 'floating');
-        win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+        win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
       } catch {
       }
     }
