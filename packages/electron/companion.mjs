@@ -48,8 +48,7 @@ const loadSpriteDataUrls = (assetsDir, validate = false) => {
   return sprites;
 };
 
-const buildCompanionHtml = (sprites) => {
-  const spritesJson = JSON.stringify(sprites).replaceAll('<', '\\u003c');
+const buildCompanionHtml = () => {
   return `<!doctype html>
 <html lang="th">
 <head>
@@ -388,7 +387,7 @@ const buildCompanionHtml = (sprites) => {
     </div>
   </div>
 <script>
-  const SPRITES = ${spritesJson};
+  let SPRITES = {};
   const api = window.__OPENCHAMBER_COMPANION__;
 
   const stageEl = document.getElementById('stage');
@@ -432,6 +431,7 @@ const buildCompanionHtml = (sprites) => {
 
   const setMoodFrames = (mood) => {
     const pair = SPRITES[mood] || SPRITES.idle;
+    if (!pair) return;
     if (spriteA.src !== pair[0]) spriteA.src = pair[0];
     if (spriteB.src !== pair[1]) spriteB.src = pair[1];
   };
@@ -735,7 +735,10 @@ const buildCompanionHtml = (sprites) => {
     });
   });
 
-  setMoodFrames('idle');
+  api?.onSprites((sprites) => {
+    SPRITES = sprites;
+    setMoodFrames(currentState.mood || 'idle');
+  });
   api?.onState(applyState);
   api?.ready();
   requestAnimationFrame(tick);
@@ -891,14 +894,14 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
       rendererReady = false;
     });
 
-    const html = buildCompanionHtml(sprites).replace('alt="Mittr companion"', `alt="${characterName.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')}"`);
+    const html = buildCompanionHtml().replace('alt="Mittr companion"', `alt="${characterName.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')}"`);
     void win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
     return win;
   };
 
   const syncVisibility = () => {
     if (destroyed) return;
-    if (enabled && shouldShow && !dismissedForCurrentHide) {
+    if (enabled && !app.isHidden?.() && shouldShow && !dismissedForCurrentHide) {
       const target = ensureWindow();
       if (target && !target.isDestroyed() && !target.isVisible()) {
         target.showInactive();
@@ -933,6 +936,8 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
     syncAppWindows();
   });
   app.on('browser-window-created', handleWindowCreated);
+  app.on('hide', syncAppWindows);
+  app.on('show', syncAppWindows);
   for (const window of BrowserWindow.getAllWindows()) watchAppWindow(window);
   syncAppWindows();
 
@@ -952,6 +957,7 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
   const handleReady = (event) => {
     if (!win || win.isDestroyed() || event.sender !== win.webContents) return;
     rendererReady = true;
+    win.webContents.send('openchamber:companion-sprites', sprites);
     pushState();
   };
 
@@ -1010,6 +1016,8 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
       for (const file of watchedFiles) fs.unwatchFile(file, reloadConfiguration);
       clearTimers();
       app.removeListener('browser-window-created', handleWindowCreated);
+      app.removeListener('hide', syncAppWindows);
+      app.removeListener('show', syncAppWindows);
       for (const window of BrowserWindow.getAllWindows().filter(isCompanionAppWindow)) {
         for (const event of ['show', 'hide', 'minimize', 'restore', 'closed']) {
           window.removeListener(event, syncAppWindows);

@@ -5,10 +5,12 @@ import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 import test from 'node:test';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const app = new EventEmitter();
+app.isHidden = () => false;
 const ipcMain = new EventEmitter();
 const windows = [];
 class BrowserWindow extends EventEmitter {
@@ -115,13 +117,15 @@ test('companion applies off, custom pictures and name, and broken custom fallbac
   await new Promise((resolve) => setTimeout(resolve, 350));
   let companion = BrowserWindow.getAllWindows().find((window) => window.__ocCompanion);
   assert.equal(companion?.visible, true);
-  const spriteSet = JSON.parse(companion.html.match(/const SPRITES = (.*);/)[1]);
+  ipcMain.emit('openchamber:companion-ready', { sender: companion.webContents });
+  const spriteSet = companion.messages.find(([channel]) => channel === 'openchamber:companion-sprites')[1];
   assert.equal(spriteSet.idle[0], spriteSet.idle[1]);
   fs.unlinkSync(path.join(dataDir, 'companion/custom/idle.png'));
   fs.writeFileSync(path.join(dataDir, 'companion/custom/idle.gif'), Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'));
   await new Promise((resolve) => setTimeout(resolve, 350));
   companion = BrowserWindow.getAllWindows().find((window) => window.__ocCompanion);
-  const mixedSprites = JSON.parse(companion.html.match(/const SPRITES = (.*);/)[1]);
+  ipcMain.emit('openchamber:companion-ready', { sender: companion.webContents });
+  const mixedSprites = companion.messages.find(([channel]) => channel === 'openchamber:companion-sprites')[1];
   assert.match(mixedSprites.idle[0], /^data:image\/gif;base64,/);
   assert.equal(mixedSprites.idle[0], mixedSprites.idle[1]);
   assert.match(mixedSprites.working[0], /^data:image\/png;base64,/);
@@ -138,6 +142,48 @@ test('companion applies off, custom pictures and name, and broken custom fallbac
   fs.writeFileSync(settingsFile, JSON.stringify({ enabled: false, character: 'custom', name: 'Robin' }));
   await new Promise((resolve) => setTimeout(resolve, 350));
   assert.equal(BrowserWindow.getAllWindows().some((window) => window.__ocCompanion), false);
+});
+
+test('large sprite sets travel through the preload channel instead of the page URL', async (t) => {
+  const assetsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'companion-large-'));
+  const bytes = Buffer.alloc(400 * 1024, 1);
+  for (const mood of ['idle', 'working', 'asking', 'alert', 'celebrate', 'sleepy']) fs.writeFileSync(path.join(assetsDir, `${mood}.png`), bytes);
+  const main = new BrowserWindow({ show: false });
+  const controller = createCompanionController({ assetsDir, preloadPath: '' });
+  t.after(() => { controller.destroy(); main.destroy(); fs.rmSync(assetsDir, { recursive: true }); });
+  const companion = BrowserWindow.getAllWindows().find((window) => window.__ocCompanion);
+  assert.ok(companion.html.length < 100000);
+  ipcMain.emit('openchamber:companion-ready', { sender: main.webContents });
+  assert.equal(companion.messages.length, 0);
+  ipcMain.emit('openchamber:companion-ready', { sender: companion.webContents });
+  const sprites = companion.messages.find(([channel]) => channel === 'openchamber:companion-sprites')[1];
+  assert.ok(JSON.stringify(sprites).length > 2 * 1024 * 1024);
+  assert.equal(sprites.idle[0], `data:image/png;base64,${bytes.toString('base64')}`);
+  const ipcRenderer = new EventEmitter();
+  let bridge;
+  const preload = fs.readFileSync(path.join(root, 'packages/electron/companion-preload.mjs'), 'utf8').replace(/^import .*;\n/, '');
+  vm.runInNewContext(preload, { contextBridge: { exposeInMainWorld: (_name, value) => { bridge = value; } }, ipcRenderer });
+  let received;
+  const unsubscribe = bridge.onSprites((value) => { received = value; });
+  ipcRenderer.emit('openchamber:companion-sprites', {}, sprites);
+  assert.equal(received, sprites);
+  unsubscribe();
+  assert.equal(ipcRenderer.listenerCount('openchamber:companion-sprites'), 0);
+  assert.ok(companion.html.indexOf('api?.onSprites') < companion.html.indexOf('api?.ready()'));
+});
+
+test('whole-app hiding never shows the companion and unhiding restores minimized behavior', (t) => {
+  const main = new BrowserWindow();
+  const controller = createCompanionController({ assetsDir: path.join(root, 'packages/electron/resources/companion'), preloadPath: '' });
+  t.after(() => { app.isHidden = () => false; controller.destroy(); main.destroy(); });
+  app.isHidden = () => true;
+  app.emit('hide');
+  main.hide();
+  assert.equal(BrowserWindow.getAllWindows().some((window) => window.__ocCompanion && window.visible), false);
+  app.isHidden = () => false;
+  main.minimized = true;
+  app.emit('show');
+  assert.equal(BrowserWindow.getAllWindows().some((window) => window.__ocCompanion && window.visible), true);
 });
 
 test('both flavors ship the companion preload beside its sprites, outside the app archive', () => {
