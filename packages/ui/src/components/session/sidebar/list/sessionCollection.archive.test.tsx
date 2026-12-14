@@ -11,6 +11,9 @@ import { replaceGlobalSessionStatusById, useGlobalSessionStatusStore } from '@/s
 import { SyncProvider, useDirectoryStore } from '@/sync/sync-context';
 import { installHookTestDom } from '../test-utils/testDom';
 import { useSessionProjectCollection } from './sessionCollection';
+import { useSidebarLiveFacts } from '../sections/useSidebarLiveFacts';
+import { buildSidebarWorkFacts } from '../sections/workFacts';
+import { buildSidebarWorkIndex, orderSidebarWorks } from '../works/sidebarWorks';
 
 const CURRENT_DIRECTORY = '/workspace';
 const DIRECTORY = '/project';
@@ -50,10 +53,15 @@ type Collection = ReturnType<typeof useSessionProjectCollection>;
 
 let directoryStore: ReturnType<typeof useDirectoryStore> | null = null;
 let collection: Collection | null = null;
+let workingKeys: string[] = [];
 
 const Probe = () => {
   directoryStore = useDirectoryStore(DIRECTORY, { bootstrap: false });
   collection = useSessionProjectCollection({ knownDirectories: KNOWN_DIRECTORIES, isVSCode: false, isVisible: false });
+  const live = useSidebarLiveFacts(true);
+  workingKeys = orderSidebarWorks(collection.orderedSessions, buildSidebarWorkIndex([]), () => true, undefined, undefined, live.activeIds)
+    .filter((ref) => buildSidebarWorkFacts(ref, { sessionById: collection!.sessionById, childrenMap: collection!.childrenMap, live, runKeyBySessionId: new Map(), planSessionIds: new Set(), folderByMember: new Map() }).running)
+    .map((ref) => ref.key);
   return null;
 };
 
@@ -131,6 +139,44 @@ describe('useSessionProjectCollection archive coverage', () => {
     expect(collectionIds('orderedSessions')).toContain('cli');
     await act(async () => replaceGlobalSessionStatusById(new Map([['cli', { directory: cli.directory, status: { type: 'idle' } }]])));
     expect(collectionIds('orderedSessions')).not.toContain('cli');
+  });
+
+  test('loads a globally running CLI session absent from every loaded session source', async () => {
+    await render();
+    await seedGlobal([], []);
+    const cli = session('unloaded-cli', 20, false, '/external/linked-worktree');
+    const read = spyOn(opencodeClient, 'getSession').mockResolvedValue(cli);
+    try {
+      await act(async () => replaceGlobalSessionStatusById(new Map([[cli.id, { directory: cli.directory, status: { type: 'busy' } }]])));
+      expect(read.mock.calls[0]?.slice(0, 2)).toEqual([cli.id, cli.directory]);
+      expect(read.mock.calls[0]?.[2] instanceof AbortSignal).toBe(true);
+      expect(collectionIds('orderedSessions')).toContain(cli.id);
+      expect(workingKeys).toEqual(['session:unloaded-cli']);
+      expect(collection?.sessionById.get(cli.id)?.title).toBe(cli.title);
+      await act(async () => replaceGlobalSessionStatusById(new Map([[cli.id, { directory: cli.directory, status: { type: 'retry', attempt: 1, message: 'Retry', next: 30 } }]])));
+      expect(collectionIds('orderedSessions')).toContain(cli.id);
+      expect(workingKeys).toEqual(['session:unloaded-cli']);
+      await act(async () => replaceGlobalSessionStatusById(new Map()));
+      expect(collectionIds('orderedSessions')).not.toContain(cli.id);
+      expect(workingKeys).toEqual([]);
+    } finally { read.mockRestore(); }
+  });
+
+  test('does not restore a session when its lookup finishes after the run becomes idle', async () => {
+    await render();
+    await seedGlobal([], []);
+    const cli = session('late-cli', 20, false, '/another-project');
+    let resolve: (value: Session) => void = () => {};
+    const read = spyOn(opencodeClient, 'getSession').mockImplementation(() => new Promise<Session>((done) => { resolve = done; }));
+    try {
+      await act(async () => replaceGlobalSessionStatusById(new Map([[cli.id, { directory: cli.directory, status: { type: 'busy' } }]])));
+      expect(read.mock.calls.length).toBe(1);
+      await act(async () => replaceGlobalSessionStatusById(new Map()));
+      await act(async () => resolve(cli));
+      expect(read.mock.calls[0]?.[2]?.aborted).toBe(true);
+      expect(collectionIds('orderedSessions')).not.toContain(cli.id);
+      expect(workingKeys).toEqual([]);
+    } finally { read.mockRestore(); }
   });
 
   test('omits an archived global session when a directory store retains its active copy', async () => {

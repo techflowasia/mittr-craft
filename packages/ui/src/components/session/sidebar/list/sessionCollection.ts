@@ -1,5 +1,6 @@
 import React from 'react';
 import type { Session } from '@/lib/opencode/model';
+import { opencodeClient } from '@/lib/opencode/client';
 import { useLiveSessionsExcluding } from '@/sync/sync-context';
 import { useGlobalSessionStatusStore } from '@/sync/global-session-status';
 import {
@@ -276,6 +277,8 @@ export const useSessionProjectCollection = ({
 }: UseSessionProjectCollectionArgs) => {
   const globalActiveSessions = useGlobalSessionsStore((state) => state.activeSessions);
   const activeSessionIds = useGlobalSessionStatusStore((state) => state.activeSessionIds);
+  const statusById = useGlobalSessionStatusStore((state) => state.statusById);
+  const [runningSessions, setRunningSessions] = React.useState<Session[]>([]);
   const globalStructure = useGlobalSessionsStore((state) => state.structure);
   const rawArchivedSessions = useGlobalSessionsStore((state) => state.archivedSessions);
   const archivedSessions = React.useMemo(() => {
@@ -295,14 +298,33 @@ export const useSessionProjectCollection = ({
     [globalActiveSessions, rawArchivedSessions],
   );
   const liveGapSessions = useLiveSessionsExcluding(globalSessionIds);
+  React.useEffect(() => {
+    if (isVSCode) return;
+    const abort = new AbortController();
+    const knownIds = new Set([...globalSessionIds, ...liveGapSessions.map((session) => session.id)]);
+    const missing = [...statusById].filter(([id, entry]) => (
+      !knownIds.has(id) && (entry.status.type === 'busy' || entry.status.type === 'retry')
+    ));
+    void Promise.all(missing.map(async ([id, entry]) => {
+      try { return await opencodeClient.getSession(id, entry.directory, abort.signal); }
+      catch { return null; }
+    })).then((sessions) => {
+      if (!abort.signal.aborted) setRunningSessions(sessions.filter((session): session is Session => session !== null));
+    });
+    return () => abort.abort();
+  }, [globalSessionIds, isVSCode, liveGapSessions, statusById]);
+  const liveSessions = React.useMemo(() => [
+    ...liveGapSessions,
+    ...runningSessions.filter((session) => !isVSCode && activeSessionIds.has(session.id)),
+  ], [activeSessionIds, isVSCode, liveGapSessions, runningSessions]);
   const structure = React.useMemo(() => buildSidebarSessionStructure({
     globalActiveSessions,
     globalStructure,
     activeSessionIds,
-    liveSessions: liveGapSessions,
+    liveSessions,
     knownDirectories,
     isVSCode,
-  }), [activeSessionIds, globalActiveSessions, globalStructure, isVSCode, knownDirectories, liveGapSessions]);
+  }), [activeSessionIds, globalActiveSessions, globalStructure, isVSCode, knownDirectories, liveSessions]);
   const ordering = React.useMemo(
     () => orderSidebarSessionStructure(structure, pinnedSessionIds, sessionOrderRanks),
     [pinnedSessionIds, sessionOrderRanks, structure],
