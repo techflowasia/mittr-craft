@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { registerHooks } from 'node:module';
 import path from 'node:path';
+import fs from 'node:fs';
+import os from 'node:os';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -35,6 +37,7 @@ class BrowserWindow extends EventEmitter {
 
 globalThis.__companionElectron = {
   app, ipcMain, BrowserWindow,
+  nativeImage: { createFromPath: (file) => ({ isEmpty: () => !fs.existsSync(file) || !fs.readFileSync(file).subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])), getSize: () => ({ width: 8, height: 8 }) }) },
   screen: { getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1280, height: 800 } }) },
 };
 const hooks = registerHooks({
@@ -45,7 +48,7 @@ const hooks = registerHooks({
   load(url, context, next) {
     if (url === 'companion:electron') return {
       format: 'module', shortCircuit: true,
-      source: 'export const { app, ipcMain, BrowserWindow, screen } = globalThis.__companionElectron;',
+      source: 'export const { app, ipcMain, BrowserWindow, nativeImage, screen } = globalThis.__companionElectron;',
     };
     return next(url, context);
   },
@@ -93,4 +96,38 @@ test('controller tracks all app windows, routes actions, and destroys its window
   controller.destroy();
   assert.equal(ipcMain.listenerCount('openchamber:companion-action'), 0);
   assert.equal(app.listenerCount('browser-window-created'), 0);
+});
+
+test('companion applies off, custom pictures and name, and broken custom fallback live', async (t) => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'companion-live-'));
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dataDir, 'companion/custom'), { recursive: true });
+  const settingsFile = path.join(dataDir, 'companion/settings.json');
+  fs.writeFileSync(settingsFile, JSON.stringify({ enabled: false }));
+  const main = new BrowserWindow({ show: false });
+  const controller = createCompanionController({ assetsDir: path.join(root, 'packages/electron/resources/companion'), preloadPath: '', dataDir });
+  t.after(() => { controller.destroy(); main.destroy(); });
+  await Promise.resolve();
+  assert.equal(BrowserWindow.getAllWindows().some((window) => window.__ocCompanion), false);
+  fs.cpSync(path.join(root, 'packages/electron/resources/companion'), path.join(dataDir, 'companion/custom'), { recursive: true });
+  fs.unlinkSync(path.join(dataDir, 'companion/custom/idle-2.png'));
+  fs.writeFileSync(settingsFile, JSON.stringify({ enabled: true, character: 'custom', name: 'Robin' }));
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  let companion = BrowserWindow.getAllWindows().find((window) => window.__ocCompanion);
+  assert.equal(companion?.visible, true);
+  const spriteSet = JSON.parse(companion.html.match(/const SPRITES = (.*);/)[1]);
+  assert.equal(spriteSet.idle[0], spriteSet.idle[1]);
+  ipcMain.emit('openchamber:companion-ready', { sender: companion.webContents });
+  assert.match(companion.messages.at(-1)[1].title, /Robin/);
+  fs.writeFileSync(path.join(dataDir, 'companion/custom/idle.png'), 'broken');
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  companion = BrowserWindow.getAllWindows().find((window) => window.__ocCompanion);
+  ipcMain.emit('openchamber:companion-ready', { sender: companion.webContents });
+  assert.match(companion.messages.at(-1)[1].title, /Mittr/);
+  fs.rmSync(path.join(dataDir, 'companion/custom'), { recursive: true });
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  assert.equal(companion.isDestroyed(), false);
+  fs.writeFileSync(settingsFile, JSON.stringify({ enabled: false, character: 'custom', name: 'Robin' }));
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  assert.equal(BrowserWindow.getAllWindows().some((window) => window.__ocCompanion), false);
 });

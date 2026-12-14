@@ -6,7 +6,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { app, BrowserWindow, ipcMain, screen } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeImage, screen } from 'electron';
 import {
   COMPANION_MOODS,
   COMPANION_NOTIFICATION_TTL_MS as NOTIFICATION_TTL_MS,
@@ -734,8 +734,9 @@ const buildCompanionHtml = (sprites) => {
 </html>`;
 };
 
-export const createCompanionController = ({ assetsDir, preloadPath, onAction }) => {
-  const sprites = loadSpriteDataUrls(assetsDir);
+export const createCompanionController = ({ assetsDir, preloadPath, onAction, dataDir = process.env.OPENCHAMBER_DATA_DIR }) => {
+  const builtinSprites = loadSpriteDataUrls(assetsDir);
+  let sprites = builtinSprites;
   if (!sprites) {
     return null;
   }
@@ -751,6 +752,38 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction }) 
   let sleepyTimer = null;
   let lastPosition = null;
   let destroyed = false;
+  let enabled = true;
+  let characterName = 'Mittr';
+  let configurationKey = '';
+  const settingsFile = dataDir ? path.join(dataDir, 'companion', 'settings.json') : null;
+
+  const readConfiguration = () => {
+    let settings = {};
+    try { settings = JSON.parse(fs.readFileSync(settingsFile, 'utf8')); } catch {}
+    enabled = settings?.enabled !== false;
+    sprites = builtinSprites;
+    characterName = 'Mittr';
+    if (settings?.character === 'custom' && dataDir) {
+      try {
+        const customDir = path.join(dataDir, 'companion', 'custom');
+        for (const mood of COMPANION_MOODS) {
+          for (const suffix of ['', '-2']) {
+            const file = path.join(customDir, `${mood}${suffix}.png`);
+            if (suffix && !fs.existsSync(file)) continue;
+            const image = nativeImage.createFromPath(file);
+            const size = image.getSize();
+            if (image.isEmpty() || size.width > 1024 || size.height > 1024) throw new Error('Invalid companion picture');
+          }
+        }
+        sprites = loadSpriteDataUrls(customDir) || builtinSprites;
+        characterName = typeof settings.name === 'string' && settings.name.trim() ? settings.name.trim().slice(0, 60) : 'Mittr';
+      } catch {
+        sprites = builtinSprites;
+        characterName = 'Mittr';
+      }
+    }
+  };
+  readConfiguration();
 
   const clearTimers = () => {
     if (expiryTimer) {
@@ -771,6 +804,7 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction }) 
       idleSinceMs,
       nowMs: Date.now(),
     });
+    if (characterName !== 'Mittr') derived.title = derived.title.replace(/^Mittr(?=\s)/, () => characterName);
 
     clearTimers();
     if (lastNotification && Date.now() - lastNotification.receivedAt < NOTIFICATION_TTL_MS) {
@@ -855,14 +889,14 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction }) 
       rendererReady = false;
     });
 
-    const html = buildCompanionHtml(sprites);
+    const html = buildCompanionHtml(sprites).replace('alt="Mittr companion"', `alt="${characterName.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')}"`);
     void win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
     return win;
   };
 
   const syncVisibility = () => {
     if (destroyed) return;
-    if (shouldShow && !dismissedForCurrentHide) {
+    if (enabled && shouldShow && !dismissedForCurrentHide) {
       const target = ensureWindow();
       if (target && !target.isDestroyed() && !target.isVisible()) {
         target.showInactive();
@@ -899,6 +933,19 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction }) 
   app.on('browser-window-created', handleWindowCreated);
   for (const window of BrowserWindow.getAllWindows()) watchAppWindow(window);
   syncAppWindows();
+
+  const reloadConfiguration = () => {
+    if (destroyed) return;
+    readConfiguration();
+    const nextKey = JSON.stringify({ enabled, characterName, sprites });
+    if (configurationKey === nextKey) return;
+    configurationKey = nextKey;
+    if (win && !win.isDestroyed()) win.destroy();
+    syncAppWindows();
+  };
+  configurationKey = JSON.stringify({ enabled, characterName, sprites });
+  const watchedFiles = settingsFile ? [settingsFile, ...COMPANION_MOODS.flatMap((mood) => ['', '-2'].map((suffix) => path.join(dataDir, 'companion', 'custom', `${mood}${suffix}.png`)))] : [];
+  for (const file of watchedFiles) fs.watchFile(file, { interval: 250, persistent: false }, reloadConfiguration);
 
   const handleReady = (event) => {
     if (!win || win.isDestroyed() || event.sender !== win.webContents) return;
@@ -958,6 +1005,7 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction }) 
     destroy: () => {
       if (destroyed) return;
       destroyed = true;
+      for (const file of watchedFiles) fs.unwatchFile(file, reloadConfiguration);
       clearTimers();
       app.removeListener('browser-window-created', handleWindowCreated);
       for (const window of BrowserWindow.getAllWindows().filter(isCompanionAppWindow)) {
