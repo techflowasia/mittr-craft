@@ -98,8 +98,8 @@ export function SuggestionStyleSection(): React.ReactNode {
 
 export function SuggestionStyleSettingsItem(): React.ReactNode {
   return (
-    <MittrErrorBoundary fallback={null}>
+    <div data-settings-item="mittr.suggestions"><MittrErrorBoundary fallback={null}>
       <SuggestionStyleSection />
-    </MittrErrorBoundary>
+    </MittrErrorBoundary></div>
   );
 }

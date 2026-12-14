@@ -10,6 +10,10 @@ import { overlayDictionary, ProductSlot, remoteModelCatalogAllowed, translatePro
 import { MittrAccountMenu } from './accounts/MittrAccountMenu';
 import { SuggestionStyleSettingsItem } from './chat/SuggestionStyleSection';
 import { INTEGRATIONS_PAGE } from './integrationsPage';
+import { CompanionSettingsItem } from './companion/CompanionSection';
+import { SidebarSideSettingsItem } from './layout/SidebarSideSection';
+import { SessionAlertsSettingsItem } from './session-alerts/SessionAlertsSection';
+import { buildSettingsSearchResults } from '../../ui/src/lib/settings/search';
 import { MittrRoot } from './MittrRoot';
 import { MITTRCRAFT_UI_PLUGIN } from './product-ui-plugin';
 import { SIDEBAR_FOOTER } from './sidebarFooter';
@@ -86,9 +90,42 @@ describe('MittrCraft integrations page', () => {
     expect(html).toContain(`>${mittrT('mittr.workTracking.title')}</h2>`);
   });
 
-  test('the integrations slot holds Work tracking, MittrCraft tools, MittrCraft suggestions, then MittrCraft voice', () => {
-    expect(INTEGRATIONS_PAGE.slice(0, 4)).toEqual([WorkTrackingSettingsItem, MittrToolsSettingsItem, SuggestionStyleSettingsItem, MittrVoiceSettingsItem]);
+  test('the integrations slot holds only Work tracking and MittrCraft tools', () => {
+    expect(INTEGRATIONS_PAGE).toEqual([WorkTrackingSettingsItem, MittrToolsSettingsItem]);
     expect(MITTRCRAFT_UI_PLUGIN.slots?.['integrations-page']).toBe(INTEGRATIONS_PAGE);
+  });
+
+  test('each settings slot owns its controls, with Companion first on Appearance', () => {
+    expect(MITTRCRAFT_UI_PLUGIN.slots?.['appearance-page']).toEqual([CompanionSettingsItem, SidebarSideSettingsItem]);
+    expect(MITTRCRAFT_UI_PLUGIN.slots?.['chat-page']).toBe(SuggestionStyleSettingsItem);
+    expect(MITTRCRAFT_UI_PLUGIN.slots?.['notifications-page']).toBe(SessionAlertsSettingsItem);
+    expect(MITTRCRAFT_UI_PLUGIN.slots?.['voice-page']).toBe(MittrVoiceSettingsItem);
+    const html = renderToStaticMarkup(React.createElement(I18nProvider, null, React.createElement(ProductSlot, { name: 'integrations-page' })));
+    for (const text of ['Companion', 'Show companion', 'Session alerts', mittrT('mittr.chat.suggestions.title'), mittrT('mittr.voice.title'), mittrT('mittr.sidebarSide.title')]) {
+      expect(html).not.toContain(text);
+    }
+  });
+
+  test('settings search sends Companion and Show companion to Appearance', () => {
+    const runtimeCtx = { isVSCode: false, isWeb: true, isDesktop: false, isMobile: false, isDesktopLocalOrigin: false, isMac: false, isWindows: false, isLinux: false, routingAvailable: false, enterpriseMode: false, jevBlockedByEnterprise: false };
+    for (const query of ['Companion', 'Show companion']) {
+      const results = buildSettingsSearchResults({ query, runtimeCtx, t: (key) => overlayDictionary('en', enDict)[key], getPageTitle: (page) => page });
+      expect(results.find(({ id }) => id === 'mittr.companion')?.page).toBe('appearance');
+    }
+  });
+
+  test('each page slot renders the search targets for its items even while settings load', () => {
+    const targets = [
+      ['appearance-page', ['mittr.companion', 'mittr.sidebarSide']],
+      ['chat-page', ['mittr.suggestions']],
+      ['notifications-page', ['mittr.sessionAlerts']],
+      ['voice-page', ['mittr.voice']],
+    ] as const;
+    for (const [name, ids] of targets) {
+      const html = renderToStaticMarkup(React.createElement(I18nProvider, null, React.createElement(ProductSlot, { name })));
+      for (const id of ids) expect(html).toContain(`data-settings-item="${id}"`);
+      if (ids[1]) expect(html.indexOf(ids[0])).toBeLessThan(html.indexOf(ids[1]));
+    }
   });
 });
 
@@ -242,11 +279,11 @@ describe('MittrCraft list continuation', () => {
 });
 
 describe('MittrCraft sidebar side', () => {
-  test('the layout reads the stored side and the Integrations page offers the choice', async () => {
+  test('the layout reads the stored side and Appearance offers the choice', async () => {
     const { SIDEBAR_SIDE_SOURCE } = await import('./layout/sidebarSideSource');
     const { SidebarSideSettingsItem } = await import('./layout/SidebarSideSection');
     expect(MITTRCRAFT_UI_PLUGIN.sidebarSide).toBe(SIDEBAR_SIDE_SOURCE);
-    expect(INTEGRATIONS_PAGE.at(-1)).toBe(SidebarSideSettingsItem);
+    expect(MITTRCRAFT_UI_PLUGIN.slots?.['appearance-page']).toContain(SidebarSideSettingsItem);
   });
 });
 

@@ -416,6 +416,10 @@
   ],
   "packages/ui/src/lib/product-plugins.ts": [
     {
+      "hook": "settings-slots",
+      "why": "Offers additive Appearance, Chat, Notifications and Voice slots and product-owned search entries so settings can live on their matching pages without product imports in upstream UI."
+    },
+    {
       "hook": "ui",
       "why": "A build that bundles this UI needs a way to rename the product and swap the mark without editing UI source on every upstream release."
     },
@@ -1247,5 +1251,10 @@
   "packages/ui/src/components/session/sidebar/works/sidebarWorks.ts": [{"hook": "companion", "why": "Provides a session candidate for running work not represented by loaded project groups, without duplicating indexed worktree groups."}],
   "packages/ui/src/components/session/sidebar/SessionSidebarRows.tsx": [{"hook": "companion", "why": "Scrolls external session targets with the existing virtualizer and briefly highlights the revealed row."}],
   "packages/ui/src/lib/companion/revealSession.ts": [{"hook": "companion", "why": "Keeps external session disclosure projection in an isolated companion module."}],
-  "packages/ui/src/lib/companion/sessionReveal.ts": [{"hook": "companion", "why": "Carries external session reveal requests across asynchronous opening and sidebar mounts."}]
+  "packages/ui/src/lib/companion/sessionReveal.ts": [{"hook": "companion", "why": "Carries external session reveal requests across asynchronous opening and sidebar mounts."}],
+  "packages/ui/src/components/sections/openchamber/OpenChamberVisualSettings.tsx": [{"hook": "settings-slots", "why": "Renders the product Appearance slot after the existing page content."}],
+  "packages/ui/src/components/sections/openchamber/ChatSettings.tsx": [{"hook": "settings-slots", "why": "Renders the product Chat slot after the existing page content."}],
+  "packages/ui/src/components/sections/openchamber/NotificationSettings.tsx": [{"hook": "settings-slots", "why": "Renders the product Notifications slot after the existing page content."}],
+  "packages/ui/src/components/sections/openchamber/VoiceSettings.tsx": [{"hook": "settings-slots", "why": "Renders the product Voice slot after the existing page content."}],
+  "packages/ui/src/lib/settings/search.ts": [{"hook": "settings-slots", "why": "Includes product-owned settings entries in search with the same page visibility and availability checks as built-in settings."}]
 }

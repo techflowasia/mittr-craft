@@ -69,5 +69,5 @@ function SessionAlertsSection(): React.ReactNode {
 }
 
 export function SessionAlertsSettingsItem(): React.ReactNode {
-  return <MittrErrorBoundary fallback={null}><SessionAlertsSection /></MittrErrorBoundary>;
+  return <div data-settings-item="mittr.sessionAlerts"><MittrErrorBoundary fallback={null}><SessionAlertsSection /></MittrErrorBoundary></div>;
 }

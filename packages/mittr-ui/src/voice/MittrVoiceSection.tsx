@@ -228,7 +228,7 @@ export function MittrVoiceSection(): React.ReactNode {
 export function MittrVoiceSettingsItem(): React.ReactNode {
   return (
     <MittrErrorBoundary fallback={null}>
-      <MittrVoiceSection />
+      <div data-settings-item="mittr.voice"><MittrVoiceSection /></div>
     </MittrErrorBoundary>
   );
 }

@@ -10,6 +10,7 @@ import type { ChangeRequestTerm, SourceControlProviderDescriptor } from '@/lib/s
 import type { SettingsPageSlug, SettingsRuntimeContext } from './metadata';
 import { getSettingsPageMeta } from './metadata';
 import { OPENCHAMBER_TOOLS_SEARCH_ITEMS } from './search-openchamber-tools';
+import { getProductSettingsSearchItems } from '../product-plugins';
 
 type SettingsSearchTitle =
   | { titleKey: I18nKey; titleParams?: I18nParams; literalTitle?: never }
@@ -1778,6 +1779,7 @@ export function buildSettingsSearchResults({
 
   return [
     ...SETTINGS_SEARCH_ITEMS,
+    ...getProductSettingsSearchItems(),
     ...sourceControlSearchItems(sourceControlProviders),
     ...trackerSearchItems(trackers),
   ].flatMap((item) => {

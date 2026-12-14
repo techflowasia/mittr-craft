@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { ProductSlot } from '@/lib/product-plugins';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { useDeviceInfo } from '@/lib/device';
 
@@ -1444,6 +1445,7 @@ export const VoiceSettings: React.FC = () => {
                     </>
                 )}
             </SettingsSection>
+            <ProductSlot name="voice-page" />
         </>
     );
 };

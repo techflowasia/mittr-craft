@@ -1,4 +1,5 @@
 import React from 'react';
+import { ProductSlot } from '@/lib/product-plugins';
 import { ThemeAppearancePicker } from './ThemeAppearancePicker';
 
 import { DEFAULT_EDITOR_FONT_SIZE, useUIStore } from '@/stores/useUIStore';
@@ -939,6 +940,7 @@ export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps>
                     )}
                     </SettingsSection>
                 )}
+            <ProductSlot name="appearance-page" />
         </>
     );
 };

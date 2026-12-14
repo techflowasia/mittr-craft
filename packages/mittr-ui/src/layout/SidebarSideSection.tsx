@@ -80,8 +80,8 @@ export function SidebarSideSection(): React.ReactNode {
 
 export function SidebarSideSettingsItem(): React.ReactNode {
   return (
-    <MittrErrorBoundary fallback={null}>
+    <div data-settings-item="mittr.sidebarSide"><MittrErrorBoundary fallback={null}>
       <SidebarSideSection />
-    </MittrErrorBoundary>
+    </MittrErrorBoundary></div>
   );
 }

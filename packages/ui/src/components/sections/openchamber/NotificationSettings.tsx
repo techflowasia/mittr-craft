@@ -1,4 +1,5 @@
 import React from 'react';
+import { ProductSlot } from '@/lib/product-plugins';
 import { useUIStore } from '@/stores/useUIStore';
 import { isDesktopShell, isVSCodeRuntime } from '@/lib/desktop';
 import { toast } from '@/components/ui';
@@ -646,6 +647,7 @@ export const NotificationSettings: React.FC = () => {
           </SettingsTwoColumn>
         </SettingsSection>
         )}
+      <ProductSlot name="notifications-page" />
     </>
   );
 };
