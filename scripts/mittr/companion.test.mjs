@@ -33,6 +33,9 @@ class BrowserWindow extends EventEmitter {
   hide() { this.visible = false; this.emit('hide'); }
   setAlwaysOnTop() {}
   setVisibleOnAllWorkspaces() {}
+  getBounds() { return { x: this.options.x, y: this.options.y, width: this.options.width, height: this.options.height }; }
+  setPosition(x, y) { this.options.x = x; this.options.y = y; }
+  setBounds(bounds) { Object.assign(this.options, bounds); }
   async loadURL(url) { this.html = decodeURIComponent(url.split(',').slice(1).join(',')); }
   destroy() { this.destroyed = true; this.emit('closed'); }
 }
@@ -40,7 +43,12 @@ class BrowserWindow extends EventEmitter {
 globalThis.__companionElectron = {
   app, ipcMain, BrowserWindow,
   nativeImage: { createFromPath: (file) => ({ isEmpty: () => !fs.existsSync(file) || !(/^(89504e470d0a1a0a|474946383961)/.test(fs.readFileSync(file).toString('hex'))), getSize: () => ({ width: 8, height: 8 }) }) },
-  screen: { getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1280, height: 800 } }) },
+  screen: {
+    getPrimaryDisplay: () => ({ id: 1, workArea: { x: 0, y: 0, width: 1280, height: 800 } }),
+    getAllDisplays: () => [{ id: 1, workArea: { x: 0, y: 0, width: 1280, height: 800 } }],
+    getCursorScreenPoint: () => ({ x: 100, y: 100 }),
+    getDisplayMatching: () => ({ id: 1 }),
+  },
 };
 const hooks = registerHooks({
   resolve(specifier, context, next) {
@@ -184,6 +192,42 @@ test('whole-app hiding never shows the companion and unhiding restores minimized
   main.minimized = true;
   app.emit('show');
   assert.equal(BrowserWindow.getAllWindows().some((window) => window.__ocCompanion && window.visible), true);
+});
+
+test('dragging and resizing persist across controller restart without opening the app or taking focus', (t) => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'companion-geometry-'));
+  const main = new BrowserWindow({ show: false });
+  const actions = [];
+  let cursor = { x: 100, y: 100 };
+  globalThis.__companionElectron.screen.getCursorScreenPoint = () => cursor;
+  const create = () => createCompanionController({ assetsDir: path.join(root, 'packages/electron/resources/companion'), preloadPath: '', dataDir, onAction: (action) => actions.push(action) });
+  let controller = create();
+  t.after(() => { controller.destroy(); main.destroy(); fs.rmSync(dataDir, { recursive: true }); });
+  let companion = BrowserWindow.getAllWindows().find((window) => window.__ocCompanion);
+  assert.equal(companion.options.focusable, false);
+  const gesture = (phase, mode) => ipcMain.emit('openchamber:companion-gesture', { sender: companion.webContents }, { phase, mode });
+  gesture('start', 'move');
+  cursor = { x: -100, y: 50 };
+  gesture('move');
+  gesture('end');
+  assert.equal(actions.length, 0);
+  const moved = companion.getBounds();
+  gesture('start', 'resize');
+  cursor = { x: -38, y: 112 };
+  gesture('end');
+  assert.equal(actions.length, 0);
+  const saved = JSON.parse(fs.readFileSync(path.join(dataDir, 'companion/settings.json'), 'utf8'));
+  assert.equal(saved.scale, 1.5);
+  assert.equal(saved.position.x, moved.x);
+  controller.destroy();
+  controller = create();
+  companion = BrowserWindow.getAllWindows().find((window) => window.__ocCompanion);
+  assert.equal(companion.getBounds().width, 468);
+  assert.equal(companion.getBounds().x, saved.position.x);
+  gesture('start', 'move');
+  gesture('end');
+  assert.equal(actions.length, 1);
+  assert.equal(actions[0].type, 'open');
 });
 
 test('both flavors ship the companion preload beside its sprites, outside the app archive', () => {

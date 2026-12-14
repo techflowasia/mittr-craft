@@ -3,6 +3,27 @@
 
 import { z } from 'zod';
 
+export const clampCompanionScale = (value) => Number.isFinite(value) ? Math.max(0.5, Math.min(2, value)) : 1;
+
+export const resolveCompanionBounds = ({ scale = 1, position = null }, displays, primary) => {
+  const size = clampCompanionScale(scale);
+  const width = Math.round(Math.max(280, 312 * size));
+  const height = Math.round(120 + 124 * size);
+  const display = position && displays.find(({ workArea: a }) => position.x >= a.x && position.x < a.x + a.width && position.y >= a.y && position.y < a.y + a.height);
+  const area = (display || primary).workArea;
+  const x = display ? position.x : area.x + area.width - width - 20;
+  const y = display ? position.y : area.y + area.height - height - 20;
+  return { x: Math.round(Math.max(area.x, Math.min(x, area.x + area.width - width))), y: Math.round(Math.max(area.y, Math.min(y, area.y + area.height - height))), width, height };
+};
+
+export const companionGesture = (start, cursor) => {
+  const dx = cursor.x - start.cursor.x;
+  const dy = cursor.y - start.cursor.y;
+  const dragged = Boolean(start.dragged || Math.hypot(dx, dy) >= 5);
+  const resizeDelta = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
+  return { dragged, x: start.bounds.x + dx, y: start.bounds.y + dy, scale: start.mode === 'resize' ? clampCompanionScale(start.scale + resizeDelta / 124) : start.scale };
+};
+
 export const isCompanionAppWindow = (window) => Boolean(
   window && !window.isDestroyed() && window.__ocCompanion !== true,
 );

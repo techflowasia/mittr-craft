@@ -17,11 +17,10 @@ import {
   parseCompanionAction,
   parseCompanionNotification,
   parseCompanionSnapshot,
+  clampCompanionScale,
+  resolveCompanionBounds,
+  companionGesture,
 } from './companion-state.mjs';
-
-const WINDOW_WIDTH = 312;
-const WINDOW_HEIGHT = 244;
-const SCREEN_MARGIN = 20;
 
 const SPRITE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
 const findSprite = (assetsDir, slot) => Object.keys(SPRITE_TYPES).map((extension) => path.join(assetsDir, `${slot}.${extension}`)).find((file) => fs.existsSync(file));
@@ -48,7 +47,7 @@ const loadSpriteDataUrls = (assetsDir, validate = false) => {
   return sprites;
 };
 
-const buildCompanionHtml = () => {
+const buildCompanionHtml = (scale = 1) => {
   return `<!doctype html>
 <html lang="th">
 <head>
@@ -302,13 +301,13 @@ const buildCompanionHtml = () => {
 
   .character-wrap {
     position: relative;
-    width: 128px;
-    height: 124px;
+    width: ${128 * scale}px;
+    height: ${124 * scale}px;
     display: flex;
     align-items: flex-end;
     justify-content: center;
     cursor: grab;
-    -webkit-app-region: drag;
+    touch-action: none;
   }
 
   .character-wrap:active {
@@ -335,8 +334,8 @@ const buildCompanionHtml = () => {
 
   .sprite-rig {
     position: relative;
-    width: 118px;
-    height: 118px;
+    width: ${118 * scale}px;
+    height: ${118 * scale}px;
     transform-origin: 50% 94%;
     will-change: transform;
     pointer-events: none;
@@ -355,6 +354,8 @@ const buildCompanionHtml = () => {
   .sprite-frame.hidden {
     opacity: 0;
   }
+  .resize-handle { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; opacity: 0; cursor: nwse-resize; border: 0; border-radius: 4px; background: #64748b; color: white; touch-action: none; }
+  .character-wrap:hover .resize-handle { opacity: 1; }
 </style>
 </head>
 <body>
@@ -377,7 +378,7 @@ const buildCompanionHtml = () => {
         </div>
       </div>
     </div>
-    <div id="character" class="character-wrap" title="ลากเพื่อย้าย · ดับเบิลคลิกเพื่อเปิด MittrCraft">
+    <div id="character" class="character-wrap" title="ลากเพื่อย้าย · คลิกเพื่อเปิด MittrCraft">
       <div id="shadow" class="ground-shadow"></div>
       <div id="rig" class="sprite-rig">
         <img id="sprite-a" class="sprite-frame" alt="Mittr companion" />
@@ -703,8 +704,30 @@ const buildCompanionHtml = () => {
     }
   });
 
-  characterEl.addEventListener('dblclick', () => {
-    openApp();
+  const resizeHandle = document.createElement('button');
+  resizeHandle.className = 'resize-handle';
+  resizeHandle.textContent = '↘';
+  resizeHandle.setAttribute('aria-label', 'Resize companion');
+  characterEl.appendChild(resizeHandle);
+  let gesturePointer = null;
+  characterEl.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    gesturePointer = event.pointerId;
+    characterEl.setPointerCapture(event.pointerId);
+    api?.gesture({ phase: 'start', mode: event.target === resizeHandle ? 'resize' : 'move' });
+  });
+  characterEl.addEventListener('pointermove', (event) => {
+    if (gesturePointer === event.pointerId) api?.gesture({ phase: 'move' });
+  });
+  characterEl.addEventListener('pointerup', (event) => {
+    if (gesturePointer !== event.pointerId) return;
+    gesturePointer = null;
+    api?.gesture({ phase: 'end' });
+  });
+  characterEl.addEventListener('pointercancel', () => {
+    gesturePointer = null;
+    api?.gesture({ phase: 'cancel' });
   });
 
   dismissBtn.addEventListener('click', (event) => {
@@ -739,6 +762,12 @@ const buildCompanionHtml = () => {
     SPRITES = sprites;
     setMoodFrames(currentState.mood || 'idle');
   });
+  api?.onScale((scale) => {
+    characterEl.style.width = (128 * scale) + 'px';
+    characterEl.style.height = (124 * scale) + 'px';
+    document.getElementById('rig').style.width = (118 * scale) + 'px';
+    document.getElementById('rig').style.height = (118 * scale) + 'px';
+  });
   api?.onState(applyState);
   api?.ready();
   requestAnimationFrame(tick);
@@ -763,17 +792,21 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
   let idleSinceMs = Date.now();
   let expiryTimer = null;
   let sleepyTimer = null;
-  let lastPosition = null;
   let destroyed = false;
   let enabled = true;
   let characterName = 'Mittr';
   let configurationKey = '';
+  let scale = 1;
+  let position = null;
+  let gesture = null;
   const settingsFile = dataDir ? path.join(dataDir, 'companion', 'settings.json') : null;
 
   const readConfiguration = () => {
     let settings = {};
     try { settings = JSON.parse(fs.readFileSync(settingsFile, 'utf8')); } catch {}
     enabled = settings?.enabled !== false;
+    scale = clampCompanionScale(settings.scale);
+    position = settings.position && Number.isFinite(settings.position.x) && Number.isFinite(settings.position.y) ? settings.position : null;
     sprites = builtinSprites;
     characterName = 'Mittr';
     if (settings?.character === 'custom' && dataDir) {
@@ -834,13 +867,8 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
   };
 
   const computeInitialPosition = () => {
-    if (lastPosition) return lastPosition;
     const display = screen.getPrimaryDisplay();
-    const area = display?.workArea || { x: 0, y: 0, width: 1280, height: 800 };
-    return {
-      x: Math.round(area.x + area.width - WINDOW_WIDTH - SCREEN_MARGIN),
-      y: Math.round(area.y + area.height - WINDOW_HEIGHT - SCREEN_MARGIN),
-    };
+    return resolveCompanionBounds({ scale, position }, screen.getAllDisplays?.() || [display], display);
   };
 
   const ensureWindow = () => {
@@ -850,8 +878,8 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
     const pos = computeInitialPosition();
     rendererReady = false;
     win = new BrowserWindow({
-      width: WINDOW_WIDTH,
-      height: WINDOW_HEIGHT,
+      width: pos.width,
+      height: pos.height,
       x: pos.x,
       y: pos.y,
       transparent: true,
@@ -865,6 +893,7 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
       skipTaskbar: true,
       acceptFirstMouse: true,
       show: false,
+      focusable: false,
       webPreferences: {
         contextIsolation: true,
         nodeIntegration: false,
@@ -883,18 +912,12 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
       }
     }
 
-    win.on('moved', () => {
-      if (!win || win.isDestroyed()) return;
-      const [x, y] = win.getPosition();
-      lastPosition = { x, y };
-    });
-
     win.on('closed', () => {
       win = null;
       rendererReady = false;
     });
 
-    const html = buildCompanionHtml().replace('alt="Mittr companion"', `alt="${characterName.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')}"`);
+    const html = buildCompanionHtml(scale).replace('alt="Mittr companion"', `alt="${characterName.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')}"`);
     void win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
     return win;
   };
@@ -904,6 +927,7 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
     if (enabled && !app.isHidden?.() && shouldShow && !dismissedForCurrentHide) {
       const target = ensureWindow();
       if (target && !target.isDestroyed() && !target.isVisible()) {
+        target.setBounds?.(computeInitialPosition(), false);
         target.showInactive();
       }
       pushState();
@@ -938,19 +962,23 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
   app.on('browser-window-created', handleWindowCreated);
   app.on('hide', syncAppWindows);
   app.on('show', syncAppWindows);
+  const handleDisplayRemoved = () => {
+    if (win && !win.isDestroyed()) win.setBounds(computeInitialPosition(), false);
+  };
+  screen.on?.('display-removed', handleDisplayRemoved);
   for (const window of BrowserWindow.getAllWindows()) watchAppWindow(window);
   syncAppWindows();
 
   const reloadConfiguration = () => {
     if (destroyed) return;
     readConfiguration();
-    const nextKey = JSON.stringify({ enabled, characterName, sprites });
+    const nextKey = JSON.stringify({ enabled, characterName, sprites, scale, position });
     if (configurationKey === nextKey) return;
     configurationKey = nextKey;
     if (win && !win.isDestroyed()) win.destroy();
     syncAppWindows();
   };
-  configurationKey = JSON.stringify({ enabled, characterName, sprites });
+  configurationKey = JSON.stringify({ enabled, characterName, sprites, scale, position });
   const watchedFiles = settingsFile ? [settingsFile, ...COMPANION_MOODS.flatMap((mood) => ['', '-2'].flatMap((suffix) => Object.keys(SPRITE_TYPES).map((extension) => path.join(dataDir, 'companion', 'custom', `${mood}${suffix}.${extension}`))))] : [];
   for (const file of watchedFiles) fs.watchFile(file, { interval: 250, persistent: false }, reloadConfiguration);
 
@@ -975,6 +1003,49 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
 
   ipcMain.on('openchamber:companion-ready', handleReady);
   ipcMain.on('openchamber:companion-action', handleAction);
+  const persistGeometry = () => {
+    if (!settingsFile) return;
+    let settings = {};
+    try { settings = JSON.parse(fs.readFileSync(settingsFile, 'utf8')); } catch {}
+    fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
+    const temporary = `${settingsFile}.geometry.tmp`;
+    fs.writeFileSync(temporary, JSON.stringify({ ...settings, scale, position }), { mode: 0o600 });
+    fs.renameSync(temporary, settingsFile);
+  };
+  const handleGesture = (event, value) => {
+    if (!win || win.isDestroyed() || event.sender !== win.webContents) return;
+    if (!['start', 'move', 'end', 'cancel'].includes(value?.phase)) return;
+    if (value?.phase === 'start' && ['move', 'resize'].includes(value.mode)) {
+      gesture = { cursor: screen.getCursorScreenPoint(), bounds: win.getBounds(), scale, mode: value.mode, dragged: false };
+      return;
+    }
+    if (!gesture) return;
+    const next = companionGesture(gesture, screen.getCursorScreenPoint());
+    gesture.dragged = next.dragged;
+    if (next.dragged) {
+      if (gesture.mode === 'move') win.setPosition(Math.round(next.x), Math.round(next.y), false);
+      else {
+        scale = next.scale;
+        const bounds = resolveCompanionBounds({ scale, position: gesture.bounds }, screen.getAllDisplays(), screen.getPrimaryDisplay());
+        win.setBounds(bounds, false);
+        win.webContents.send('openchamber:companion-scale', scale);
+      }
+    }
+    if (!['end', 'cancel'].includes(value?.phase)) return;
+    const click = value.phase === 'end' && !gesture.dragged && gesture.mode === 'move';
+    gesture = null;
+    if (next.dragged) {
+      const bounds = win.getBounds();
+      position = { x: bounds.x, y: bounds.y, displayId: screen.getDisplayMatching(bounds).id };
+      persistGeometry();
+      configurationKey = JSON.stringify({ enabled, characterName, sprites, scale, position });
+    }
+    if (click) {
+      const state = deriveCompanionState({ snapshot: lastSnapshot, notification: lastNotification, idleSinceMs });
+      onAction?.({ type: 'open', sessionId: state.sessionId || '', directory: state.directory || '' });
+    }
+  };
+  ipcMain.on('openchamber:companion-gesture', handleGesture);
 
   return {
     updateSnapshot: (rawSnapshot) => {
@@ -1018,6 +1089,7 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
       app.removeListener('browser-window-created', handleWindowCreated);
       app.removeListener('hide', syncAppWindows);
       app.removeListener('show', syncAppWindows);
+      screen.removeListener?.('display-removed', handleDisplayRemoved);
       for (const window of BrowserWindow.getAllWindows().filter(isCompanionAppWindow)) {
         for (const event of ['show', 'hide', 'minimize', 'restore', 'closed']) {
           window.removeListener(event, syncAppWindows);
@@ -1025,6 +1097,7 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, da
       }
       ipcMain.removeListener('openchamber:companion-ready', handleReady);
       ipcMain.removeListener('openchamber:companion-action', handleAction);
+      ipcMain.removeListener('openchamber:companion-gesture', handleGesture);
       if (win && !win.isDestroyed()) {
         try {
           win.destroy();
