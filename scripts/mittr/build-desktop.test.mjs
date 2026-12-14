@@ -91,6 +91,9 @@ test('packaged app-owned tests and confirmed fixtures are excluded without strip
     for (const relative of ['lib/git/credential-helper.js', 'built-in-extensions/example/panel/main.js']) {
       assert.equal(mainFilter(`/app/node_modules/@openchamber/web/build/server/${relative}`, stat), true, `${flavor}: unpacked ${relative}`);
     }
+    for (const relative of ['sharp/dist/index.cjs', '@img/sharp-darwin-arm64/lib/sharp-darwin-arm64.node', '@img/sharp-libvips-darwin-arm64/lib/libvips-cpp.8.18.3.dylib']) {
+      assert.equal(mainFilter(`/app/product-plugins/node_modules/${relative}`, stat), true, `${flavor}: companion decoder ${relative}`);
+    }
   }
 });
 
