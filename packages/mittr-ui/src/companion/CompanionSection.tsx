@@ -18,7 +18,7 @@ function PicturePreview({ slot, label, revision }: { slot: string; label: string
     }).catch(() => {});
     return () => { active = false; if (url) URL.revokeObjectURL(url); };
   }, [slot, revision]);
-  return <img src={src} alt={label} className="size-12 rounded-md object-contain" />;
+  return <img src={src} alt={label} className="size-10 rounded-md object-contain" />;
 }
 
 type Props = {
