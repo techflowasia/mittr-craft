@@ -3,6 +3,7 @@ import React from 'react';
 import type { Locale } from './i18n/runtime';
 import type { I18nDictionary } from './i18n/store';
 import type { Message, Part } from './opencode/model';
+import type { SettingsSearchItem } from './settings/search';
 
 // A product plugin lets a build that bundles this UI rebrand it without
 // editing UI source: it can overlay translation strings, rewrite words across
@@ -29,6 +30,10 @@ export type ProductSlotProps = {
   'about-settings': Record<never, never>;
   'providers-page': Record<never, never>;
   'integrations-page': Record<never, never>;
+  'appearance-page': Record<never, never>;
+  'chat-page': Record<never, never>;
+  'notifications-page': Record<never, never>;
+  'voice-page': Record<never, never>;
   'session-auth-methods': SessionAuthMethodsProps;
   'assistant-message-footer': { message: { info: Message; parts: Part[] }; isLatestTurn: boolean };
   'composer-actions': { isMobile: boolean; footerIconButtonClass: string; iconSizeClass: string; dictationActive: boolean };
@@ -89,6 +94,7 @@ export type ProductUiPlugin = {
   sidebarSide?: ProductSidebarSideSource;
   fontOptions?: ProductFontOptions;
   toolNames?: Readonly<Record<string, string>>;
+  settingsSearch?: readonly SettingsSearchItem[];
 };
 
 type Substitution = { pattern: RegExp; to: string };
@@ -105,6 +111,8 @@ const notBlocked: DictationBlock = { blocked: false };
 const useNoDictationBlock: UseDictationBlock = () => notBlocked;
 
 let plugins: ProductUiPlugin[] = [];
+
+export const getProductSettingsSearchItems = (): readonly SettingsSearchItem[] => plugins.flatMap((plugin) => plugin.settingsSearch ?? []);
 let substitutions: Substitution[] = [];
 let pickerHooks: UseModelPickerDecorations[] = [];
 let useComposedDecorations: UseModelPickerDecorations = usePassThroughDecorations;
@@ -290,10 +298,11 @@ export function ProductRoot({ surface, children }: { surface: ProductSurface; ch
   );
 }
 
-export function ProductSlot<K extends ProductSlotName>({ name, ...props }: { name: K } & ProductSlotProps[K]): React.ReactNode {
+export function ProductSlot<K extends ProductSlotName>(props: { name: K } & ProductSlotProps[K]): React.ReactNode {
+  const { name } = props;
   const current = useProductUiPlugins();
   const elements = current.flatMap((plugin) => {
-    const filled = plugin.slots?.[name];
+    const filled: ProductSlotComponent<K> | ProductSlotComponent<K>[] | undefined = plugin.slots?.[name];
     const components = filled === undefined ? [] : Array.isArray(filled) ? filled : [filled];
     return components.map((component, index) => React.createElement(
       component,

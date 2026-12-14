@@ -104,5 +104,5 @@ function CompanionSection(): React.ReactNode {
 }
 
 export function CompanionSettingsItem(): React.ReactNode {
-  return <MittrErrorBoundary fallback={null}><CompanionSection /></MittrErrorBoundary>;
+  return <div data-settings-item="mittr.companion"><MittrErrorBoundary fallback={null}><CompanionSection /></MittrErrorBoundary></div>;
 }

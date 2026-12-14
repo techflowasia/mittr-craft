@@ -1,4 +1,5 @@
 import React from 'react';
+import { ProductSlot } from '@/lib/product-plugins';
 
 import { Input } from '@/components/ui/input';
 import { NumberInput } from '@/components/ui/number-input';
@@ -713,6 +714,7 @@ export const ChatSettings: React.FC = () => {
       {tab === 'messages' ? <MessagesTab /> : null}
       {tab === 'composer' ? <ComposerTab /> : null}
       {tab === 'assistance' ? <AssistanceTab /> : null}
+      <ProductSlot name="chat-page" />
     </>
   );
 };

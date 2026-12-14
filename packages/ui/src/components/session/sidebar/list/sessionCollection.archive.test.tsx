@@ -7,7 +7,7 @@ import { opencodeClient } from '@/lib/opencode/client';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { useSessionWarmingStore } from '@/stores/useSessionWarmingStore';
 import { resetSessionOrdering } from '@/sync/session-ordering';
-import { replaceGlobalSessionStatusById, useGlobalSessionStatusStore } from '@/sync/global-session-status';
+import { applyGlobalSessionStatusEvent, replaceGlobalSessionStatusById, useGlobalSessionStatusStore } from '@/sync/global-session-status';
 import { SyncProvider, useDirectoryStore } from '@/sync/sync-context';
 import { installHookTestDom } from '../test-utils/testDom';
 import { useSessionProjectCollection } from './sessionCollection';
@@ -176,6 +176,44 @@ describe('useSessionProjectCollection archive coverage', () => {
       expect(read.mock.calls[0]?.[2]?.aborted).toBe(true);
       expect(collectionIds('orderedSessions')).not.toContain(cli.id);
       expect(workingKeys).toEqual([]);
+    } finally { read.mockRestore(); }
+  });
+
+  test('keeps an unloaded CLI lookup alive while another running session changes status', async () => {
+    await render();
+    const other = session('other', 10);
+    await seedGlobal([other], []);
+    const cli = session('unloaded-cli', 20, false, '/external/linked-worktree');
+    let resolve: (value: Session) => void = () => {};
+    const read = spyOn(opencodeClient, 'getSession').mockImplementation(() => new Promise<Session>((done) => { resolve = done; }));
+    try {
+      await act(async () => applyGlobalSessionStatusEvent(cli.directory, { type: 'session.status', properties: { sessionID: cli.id, status: { type: 'busy' } } }));
+      const finish = resolve;
+      await act(async () => applyGlobalSessionStatusEvent(other.directory, { type: 'session.status', properties: { sessionID: other.id, status: { type: 'busy' } } }));
+      await act(async () => applyGlobalSessionStatusEvent(cli.directory, { type: 'session.status', properties: { sessionID: cli.id, status: { type: 'retry', attempt: 1, message: 'Retry', next: 30 } } }));
+      await act(async () => finish(cli));
+      expect(workingKeys).toContain('session:unloaded-cli');
+      expect(read.mock.calls).toHaveLength(1);
+      await act(async () => applyGlobalSessionStatusEvent(cli.directory, { type: 'session.idle', properties: { sessionID: cli.id } }));
+      expect(workingKeys).not.toContain('session:unloaded-cli');
+    } finally { read.mockRestore(); }
+  });
+
+  test('replaces a pending lookup when the running session moves directories', async () => {
+    await render();
+    await seedGlobal([], []);
+    const cli = session('moving-cli', 20, false, '/external/new-worktree');
+    const finish: Array<(value: Session) => void> = [];
+    const read = spyOn(opencodeClient, 'getSession').mockImplementation(() => new Promise<Session>((done) => { finish.push(done); }));
+    try {
+      await act(async () => applyGlobalSessionStatusEvent('/external/old-worktree', { type: 'session.status', properties: { sessionID: cli.id, status: { type: 'busy' } } }));
+      await act(async () => applyGlobalSessionStatusEvent(cli.directory, { type: 'session.status', properties: { sessionID: cli.id, status: { type: 'busy' } } }));
+      expect(read.mock.calls[0]?.[2]?.aborted).toBe(true);
+      expect(read.mock.calls[1]?.slice(0, 2)).toEqual([cli.id, cli.directory]);
+      await act(async () => finish[1](cli));
+      await act(async () => finish[0](session(cli.id, 10, false, '/external/old-worktree')));
+      expect(collection?.sessionById.get(cli.id)?.directory).toBe(cli.directory);
+      expect(workingKeys).toContain('session:moving-cli');
     } finally { read.mockRestore(); }
   });
 
