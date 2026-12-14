@@ -59,6 +59,22 @@ const setup = () => {
 const snapshot = (status, unseen = 0) => ({ sessions: [{ id: 's1', title: 'Work', status, unseen }] });
 const errorSnapshot = () => ({ sessions: [{ id: 's1', title: 'Work', status: 'idle', unseen: 1, hasError: true }] });
 
+test('new work outranks an earlier error but a fresh inactive error interrupts it', () => {
+  const fixture = setup();
+  try {
+    fixture.controller.updateSnapshot(snapshot('busy'));
+    fixture.activate(false);
+    fixture.controller.updateSnapshot(errorSnapshot());
+    expect(fixture.mood()).toBe('alert');
+    const running = { id: 's2', title: 'New work', status: 'busy' };
+    fixture.controller.updateSnapshot({ sessions: [...errorSnapshot().sessions, running] });
+    expect(fixture.mood()).toBe('working');
+    fixture.controller.updateSnapshot({ sessions: [...errorSnapshot().sessions, running, { id: 's3', status: 'busy' }] });
+    fixture.controller.updateSnapshot({ sessions: [...errorSnapshot().sessions, running, { id: 's3', status: 'idle', hasError: true }] });
+    expect(fixture.mood()).toBe('alert');
+  } finally { fixture.cleanup(); }
+});
+
 test('only new inactive errors alert and returning to the app clears them permanently', () => {
   const fixture = setup();
   try {

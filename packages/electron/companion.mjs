@@ -116,6 +116,7 @@ const buildCompanionHtml = (scale = 1) => {
   }
 
   .bubble {
+    -webkit-app-region: no-drag;
     position: relative;
     max-width: 280px;
     min-width: 184px;
@@ -300,6 +301,7 @@ const buildCompanionHtml = (scale = 1) => {
   .action-btn.deny { background: var(--btn-deny-bg); color: var(--btn-deny-text); }
 
   .character-wrap {
+    -webkit-app-region: drag;
     position: relative;
     width: ${128 * scale}px;
     height: ${124 * scale}px;
@@ -354,7 +356,7 @@ const buildCompanionHtml = (scale = 1) => {
   .sprite-frame.hidden {
     opacity: 0;
   }
-  .resize-handle { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; opacity: 0; cursor: nwse-resize; border: 0; border-radius: 4px; background: #64748b; color: white; touch-action: none; }
+  .resize-handle { -webkit-app-region: no-drag; position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; opacity: 0; cursor: nwse-resize; border: 0; border-radius: 4px; background: #64748b; color: white; touch-action: none; }
   .character-wrap:hover .resize-handle { opacity: 1; }
 </style>
 </head>
@@ -378,7 +380,7 @@ const buildCompanionHtml = (scale = 1) => {
         </div>
       </div>
     </div>
-    <div id="character" class="character-wrap" title="ลากเพื่อย้าย · คลิกเพื่อเปิด MittrCraft">
+    <div id="character" class="character-wrap" title="ลากเพื่อย้าย">
       <div id="shadow" class="ground-shadow"></div>
       <div id="rig" class="sprite-rig">
         <img id="sprite-a" class="sprite-frame" alt="Mittr companion" />
@@ -710,22 +712,22 @@ const buildCompanionHtml = (scale = 1) => {
   resizeHandle.setAttribute('aria-label', 'Resize companion');
   characterEl.appendChild(resizeHandle);
   let gesturePointer = null;
-  characterEl.addEventListener('pointerdown', (event) => {
+  resizeHandle.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return;
     event.preventDefault();
     gesturePointer = event.pointerId;
-    characterEl.setPointerCapture(event.pointerId);
-    api?.gesture({ phase: 'start', mode: event.target === resizeHandle ? 'resize' : 'move' });
+    resizeHandle.setPointerCapture(event.pointerId);
+    api?.gesture({ phase: 'start', mode: 'resize' });
   });
-  characterEl.addEventListener('pointermove', (event) => {
+  resizeHandle.addEventListener('pointermove', (event) => {
     if (gesturePointer === event.pointerId) api?.gesture({ phase: 'move' });
   });
-  characterEl.addEventListener('pointerup', (event) => {
+  resizeHandle.addEventListener('pointerup', (event) => {
     if (gesturePointer !== event.pointerId) return;
     gesturePointer = null;
     api?.gesture({ phase: 'end' });
   });
-  characterEl.addEventListener('pointercancel', () => {
+  resizeHandle.addEventListener('pointercancel', () => {
     gesturePointer = null;
     api?.gesture({ phase: 'cancel' });
   });
@@ -792,6 +794,7 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, on
   let lastNotification = null;
   const completions = new Map();
   const errors = new Map();
+  const interruptingErrors = new Set();
   let appActive = BrowserWindow.getAllWindows().filter(isCompanionAppWindow).some(window => window.isFocused?.());
   let idleSinceMs = Date.now();
   let expiryTimer = null;
@@ -803,6 +806,7 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, on
   let scale = 1;
   let position = null;
   let gesture = null;
+  let movedTimer = null;
   const settingsFile = dataDir ? path.join(dataDir, 'companion', 'settings.json') : null;
 
   const readConfiguration = () => {
@@ -849,6 +853,7 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, on
     for (const [id, at] of errors) {
       if (Date.now() - at >= COMPANION_CELEBRATE_TTL_MS) {
         errors.delete(id);
+        interruptingErrors.delete(id);
         idleSinceMs = Date.now();
       }
     }
@@ -857,6 +862,7 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, on
       notification: lastNotification,
       completedSessionIds: new Set([...completions].filter(([, at]) => Date.now() - at < COMPANION_CELEBRATE_TTL_MS).map(([id]) => id)),
       erroredSessionIds: new Set(errors.keys()),
+      interruptingErrorSessionIds: interruptingErrors,
       idleSinceMs,
       nowMs: Date.now(),
     });
@@ -917,6 +923,17 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, on
       },
     });
     win.__ocCompanion = true;
+    win.on('moved', () => {
+      if (movedTimer) clearTimeout(movedTimer);
+      movedTimer = setTimeout(() => {
+        movedTimer = null;
+        if (!win || win.isDestroyed() || destroyed) return;
+        const bounds = win.getBounds();
+        position = { x: bounds.x, y: bounds.y, displayId: screen.getDisplayMatching(bounds).id };
+        persistGeometry();
+        configurationKey = JSON.stringify({ enabled, characterName, sprites, scale, position });
+      }, 150);
+    });
 
     if (process.platform === 'darwin') {
       try {
@@ -961,6 +978,7 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, on
     if (appActive) {
       completions.clear();
       errors.clear();
+      interruptingErrors.clear();
       lastNotification = null;
       idleSinceMs = Date.now();
     }
@@ -1040,7 +1058,7 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, on
   const handleGesture = (event, value) => {
     if (!win || win.isDestroyed() || event.sender !== win.webContents) return;
     if (!['start', 'move', 'end', 'cancel'].includes(value?.phase)) return;
-    if (value?.phase === 'start' && ['move', 'resize'].includes(value.mode)) {
+    if (value?.phase === 'start' && value.mode === 'resize') {
       gesture = { cursor: screen.getCursorScreenPoint(), bounds: win.getBounds(), scale, mode: value.mode, dragged: false };
       return;
     }
@@ -1048,26 +1066,18 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, on
     const next = companionGesture(gesture, screen.getCursorScreenPoint());
     gesture.dragged = next.dragged;
     if (next.dragged) {
-      if (gesture.mode === 'move') win.setPosition(Math.round(next.x), Math.round(next.y), false);
-      else {
-        scale = next.scale;
-        const bounds = resolveCompanionBounds({ scale, position: gesture.bounds }, screen.getAllDisplays(), screen.getPrimaryDisplay());
-        win.setBounds(bounds, false);
-        win.webContents.send('openchamber:companion-scale', scale);
-      }
+      scale = next.scale;
+      const bounds = resolveCompanionBounds({ scale, position: gesture.bounds }, screen.getAllDisplays(), screen.getPrimaryDisplay());
+      win.setBounds(bounds, false);
+      win.webContents.send('openchamber:companion-scale', scale);
     }
     if (!['end', 'cancel'].includes(value?.phase)) return;
-    const click = value.phase === 'end' && !gesture.dragged && gesture.mode === 'move';
     gesture = null;
     if (next.dragged) {
       const bounds = win.getBounds();
       position = { x: bounds.x, y: bounds.y, displayId: screen.getDisplayMatching(bounds).id };
       persistGeometry();
       configurationKey = JSON.stringify({ enabled, characterName, sprites, scale, position });
-    }
-    if (click) {
-      const state = deriveCompanionState({ snapshot: lastSnapshot, notification: lastNotification, idleSinceMs, erroredSessionIds: new Set([...errors].filter(([, at]) => Date.now() - at < COMPANION_CELEBRATE_TTL_MS).map(([id]) => id)), completedSessionIds: new Set([...completions].filter(([, at]) => Date.now() - at < COMPANION_CELEBRATE_TTL_MS).map(([id]) => id)) });
-      onAction?.({ type: 'open', sessionId: state.sessionId || '', directory: state.directory || '' });
     }
   };
   ipcMain.on('openchamber:companion-gesture', handleGesture);
@@ -1092,10 +1102,20 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, on
       if (destroyed) return;
       const next = parseCompanionSnapshot(rawSnapshot);
       const previous = new Map(lastSnapshot.sessions.map(session => [session.id, session]));
+      if (next.sessions.some(session => (session.status === 'busy' || session.status === 'retry') && !['busy', 'retry'].includes(previous.get(session.id)?.status))) {
+        interruptingErrors.clear();
+        lastNotification = null;
+      }
       for (const session of next.sessions) {
         const before = previous.get(session.id);
-        if (!appActive && before && session.hasError && (!before.hasError || before.status === 'busy' || before.status === 'retry')) errors.set(session.id, Date.now());
-        if (!session.hasError || session.status !== 'idle') errors.delete(session.id);
+        if (!appActive && before && session.hasError && (!before.hasError || before.status === 'busy' || before.status === 'retry')) {
+          errors.set(session.id, Date.now());
+          interruptingErrors.add(session.id);
+        }
+        if (!session.hasError || session.status !== 'idle') {
+          errors.delete(session.id);
+          interruptingErrors.delete(session.id);
+        }
         if (!appActive && before && !session.hasError && session.status === 'idle' && (before.status === 'busy' || before.status === 'retry')) completions.set(session.id, Date.now());
         if (!session.unseen || session.status !== 'idle' || session.hasError) completions.delete(session.id);
       }
@@ -1133,6 +1153,7 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, on
     destroy: () => {
       if (destroyed) return;
       destroyed = true;
+      if (movedTimer) clearTimeout(movedTimer);
       for (const file of watchedFiles) fs.unwatchFile(file, reloadConfiguration);
       clearTimers();
       app.removeListener('browser-window-created', handleWindowCreated);
