@@ -11,7 +11,7 @@ import { companionApi, companionUploadError, companionRequestError } from './com
 test('custom character cannot be selected before all six first frames exist', () => {
   for (const count of [0, 5, 6]) {
     const pictures = ['idle.png', 'working.png', 'asking.png', 'alert.png', 'celebrate.png', 'sleepy.png'].slice(0, count);
-    const html = renderToStaticMarkup(<I18nProvider><CompanionSectionView settings={{ enabled: true, character: 'builtin', name: '', pictures, canChange: true }} busy={false} errors={{}} onSave={() => {}} onUpload={() => {}} onRemove={() => {}} /></I18nProvider>);
+    const html = renderToStaticMarkup(<I18nProvider><CompanionSectionView settings={{ enabled: true, character: 'builtin', name: '', scale: 1, position: null, pictures, canChange: true }} busy={false} errors={{}} onSave={() => {}} onUpload={() => {}} onRemove={() => {}} /></I18nProvider>);
     const custom = html.match(/<option[^>]*value="custom"[^>]*>/)?.[0];
     expect(custom).toBeDefined();
     expect(custom?.includes('disabled')).toBe(count < 6);
@@ -19,11 +19,13 @@ test('custom character cannot be selected before all six first frames exist', ()
 });
 
 test('filled slots have thumbnails and styled upload buttons with hidden native inputs', () => {
-  const html = renderToStaticMarkup(<I18nProvider><CompanionSectionView settings={{ enabled: true, character: 'builtin', name: '', pictures: ['idle.png'], canChange: true }} busy={false} errors={{ 'idle.png': 'Choose a picture no larger than 2 MB' }} onSave={() => {}} onUpload={() => {}} onRemove={() => {}} /></I18nProvider>);
+  const html = renderToStaticMarkup(<I18nProvider><CompanionSectionView settings={{ enabled: true, character: 'builtin', name: '', scale: 1, position: null, pictures: ['idle.png'], canChange: true }} busy={false} errors={{ 'idle.png': 'Choose a picture no larger than 2 MB' }} onSave={() => {}} onUpload={() => {}} onRemove={() => {}} /></I18nProvider>);
   expect(html).toContain('data-slot="button"');
   expect(html).toContain('type="file" hidden=""');
   expect(html).toContain('alt="Idle');
   expect(html).toContain('Choose a picture no larger than 2 MB');
+  expect(html).toContain('type="range"');
+  expect(html).toContain('Reset position and size');
 });
 
 test('oversized uploads and body-parser failures have a specific size error', () => {

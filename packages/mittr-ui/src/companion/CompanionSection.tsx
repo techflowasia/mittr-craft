@@ -41,6 +41,8 @@ export function CompanionSectionView({ settings, busy, errors, onSave, onUpload,
   return <SettingsSection title={t('mittr.companion.title')}>
     <div className={SETTINGS_FIELDS_STACK_CLASS}>
       <SettingsCheckboxRow checked={settings.enabled} onChange={(enabled) => save({ enabled })} label={t('mittr.companion.enabled')} disabled={disabled} />
+      <label>{t('mittr.companion.size')} {Math.round((settings.scale ?? 1) * 100)}%<input type="range" min="0.5" max="2" step="0.05" value={settings.scale ?? 1} disabled={disabled} onChange={(event) => save({ scale: Number(event.target.value) })} /></label>
+      <Button variant="outline" disabled={disabled} onClick={() => save({ scale: 1, position: null })}>{t('mittr.companion.reset')}</Button>
       <label className="flex flex-wrap items-center gap-3">{t('mittr.companion.character')}<select className="rounded-md border border-border bg-background p-2" value={settings.character} disabled={disabled} onChange={(event) => save({ character: event.target.value === 'custom' ? 'custom' : 'builtin' })}>
         <option value="builtin">{t('mittr.companion.builtin')}</option>
         <option value="custom" disabled={!complete}>{t('mittr.companion.custom')}</option>

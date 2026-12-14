@@ -2,9 +2,9 @@ import { runtimeFetch } from '../../../ui/src/lib/runtime-fetch';
 import { z } from 'zod';
 
 export const MOODS = ['idle', 'working', 'asking', 'alert', 'celebrate', 'sleepy'] as const;
-const schema = z.object({ enabled: z.boolean(), character: z.enum(['builtin', 'custom']), name: z.string(), pictures: z.array(z.string()), canChange: z.boolean() });
+const schema = z.object({ enabled: z.boolean(), character: z.enum(['builtin', 'custom']), name: z.string(), scale: z.number().default(1), position: z.object({ x: z.number(), y: z.number(), displayId: z.number().optional() }).nullable().default(null), pictures: z.array(z.string()), canChange: z.boolean() });
 export type CompanionSettings = z.infer<typeof schema>;
-export type CompanionPatch = Pick<CompanionSettings, 'enabled' | 'character' | 'name'>;
+export type CompanionPatch = Pick<CompanionSettings, 'enabled' | 'character' | 'name'> & Partial<Pick<CompanionSettings, 'scale' | 'position'>>;
 const route = '/api/mittr/companion';
 export function companionUploadError(file: Pick<File, 'size' | 'type'>): 'tooLarge' | 'invalid' | null {
   if (file.size > 2 * 1024 * 1024) return 'tooLarge';

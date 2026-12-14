@@ -15,7 +15,7 @@ test('local companion uploads validate type, size, filename and image headers be
   const call = await serve(t, app);
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aC2kAAAAASUVORK5CYII=', 'base64');
   const upload = { filename: 'idle.png', type: 'image/png', data: png.toString('base64') };
-  assert.deepEqual((await call('GET', '/api/mittr/companion')).body, { enabled: true, character: 'builtin', name: '', pictures: [], canChange: true });
+  assert.deepEqual((await call('GET', '/api/mittr/companion')).body, { enabled: true, character: 'builtin', name: '', scale: 1, position: null, pictures: [], canChange: true });
   for (const patch of [
     { type: 'text/plain' }, { filename: '../idle.png' }, { type: 'image/jpeg' },
     { data: png.subarray(0, 20).toString('base64') },
@@ -47,6 +47,28 @@ test('local companion uploads validate type, size, filename and image headers be
   assert.equal((await call('GET', '/api/mittr/companion')).body.enabled, false);
   assert.equal((await call('DELETE', '/api/mittr/companion')).body.character, 'builtin');
   await assert.rejects(fs.stat(path.join(dataDir, 'companion/custom')));
+});
+
+test('geometry survives server restart and unrelated saves, and reset returns to defaults', async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'companion-position-'));
+  t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
+  const start = async () => {
+    const app = express();
+    registerCompanionRoutes(app, { express, dataDir, host: {}, requestScope: () => 'local' });
+    return serve(t, app);
+  };
+  let call = await start();
+  const settings = { enabled: true, character: 'builtin', name: '' };
+  const position = { x: -700, y: 125, displayId: 2 };
+  assert.equal((await call('PUT', '/api/mittr/companion', { ...settings, scale: 1.5, position })).status, 200);
+  call = await start();
+  assert.equal((await call('GET', '/api/mittr/companion')).body.scale, 1.5);
+  assert.deepEqual((await call('GET', '/api/mittr/companion')).body.position, position);
+  assert.deepEqual((await call('PUT', '/api/mittr/companion', settings)).body.position, position);
+  for (const scale of [0.4, 2.1, '1']) assert.equal((await call('PUT', '/api/mittr/companion', { ...settings, scale })).status, 400);
+  const reset = await call('PUT', '/api/mittr/companion', { ...settings, scale: 1, position: null });
+  assert.equal(reset.body.scale, 1);
+  assert.equal(reset.body.position, null);
 });
 
 test('companion routes reject proxied and nonlocal clients without parsing uploads', async (t) => {

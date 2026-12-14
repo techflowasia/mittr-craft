@@ -7,7 +7,8 @@ import { isLocalRequest } from './tools/control-routes.js';
 const MOODS = ['idle', 'working', 'asking', 'alert', 'celebrate', 'sleepy'];
 const FILES = MOODS.flatMap((mood) => [`${mood}.png`, `${mood}-2.png`]);
 const TYPES = { 'image/png': 'png', 'image/jpeg': 'jpeg', 'image/webp': 'webp', 'image/gif': 'gif' };
-const DEFAULTS = { enabled: true, character: 'builtin', name: '' };
+const DEFAULTS = { enabled: true, character: 'builtin', name: '', scale: 1, position: null };
+const validPosition = (value) => value === null || (value && Number.isFinite(value.x) && Number.isFinite(value.y) && (value.displayId === undefined || Number.isFinite(value.displayId)));
 const ROUTE = '/api/mittr/companion';
 
 export function registerCompanionRoutes(app, { express, dataDir, host, requestScope }) {
@@ -20,7 +21,7 @@ export function registerCompanionRoutes(app, { express, dataDir, host, requestSc
   const read = async () => {
     try {
       const value = JSON.parse(await fs.readFile(settingsFile, 'utf8'));
-      return { enabled: value.enabled !== false, character: value.character === 'custom' ? 'custom' : 'builtin', name: typeof value.name === 'string' ? value.name.slice(0, 60) : '' };
+      return { enabled: value.enabled !== false, character: value.character === 'custom' ? 'custom' : 'builtin', name: typeof value.name === 'string' ? value.name.slice(0, 60) : '', scale: Number.isFinite(value.scale) ? Math.max(0.5, Math.min(2, value.scale)) : 1, position: validPosition(value.position) ? value.position : null };
     } catch { return { ...DEFAULTS }; }
   };
   const pictures = async () => {
@@ -53,14 +54,16 @@ export function registerCompanionRoutes(app, { express, dataDir, host, requestSc
   });
   app.put(ROUTE, guard, jsonBody(express, { limit: '8kb' }), mutate(async (req, res) => {
     const body = req.body;
-    if (!body || Object.keys(body).some((key) => !['enabled', 'character', 'name'].includes(key))
+    if (!body || Object.keys(body).some((key) => !['enabled', 'character', 'name', 'scale', 'position'].includes(key))
+      || (body.scale !== undefined && (!Number.isFinite(body.scale) || body.scale < 0.5 || body.scale > 2))
+      || (body.position !== undefined && !validPosition(body.position))
       || typeof body.enabled !== 'boolean' || !['builtin', 'custom'].includes(body.character)
       || typeof body.name !== 'string' || body.name.length > 60) return res.status(400).json({ error: 'Invalid companion settings' });
     const frames = await pictures();
     if (body.character === 'custom' && !MOODS.every((mood) => frames.includes(`${mood}.png`))) {
       return res.status(400).json({ error: 'Add the first picture for all six moods before choosing your character' });
     }
-    await write({ enabled: body.enabled, character: body.character, name: body.name.trim() });
+    await write({ ...await read(), enabled: body.enabled, character: body.character, name: body.name.trim(), ...(body.scale !== undefined ? { scale: body.scale } : {}), ...(body.position !== undefined ? { position: body.position } : {}) });
     return res.json(await view(true));
   }));
   app.post(`${ROUTE}/pictures`, guard, jsonBody(express, { limit: '3mb' }), mutate(async (req, res) => {
