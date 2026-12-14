@@ -1,5 +1,6 @@
 import { OpenCodeCompatibilityGate } from '@/components/update/OpenCodeCompatibilityGate';
 import React from 'react';
+import { requestCompanionSessionReveal } from '@/lib/companion/sessionReveal';
 import { startDiagnosticCapture } from '@/lib/diagnostics/capture';
 import { AppStartupOverlay } from '@/components/ui/AppStartupOverlay';
 import { MainLayout } from '@/components/layout/MainLayout';
@@ -515,7 +516,7 @@ function App({ apis }: AppProps) {
       if (openSessionInOwningHostWindow(sessionId, String(detail?.runtimeKey ?? '').trim(), messageId)) return;
       // A session event carries the owning directory; a link carries none and
       // lets the opener resolve it from the global session list.
-      void openSession(sessionId, { directory, messageId, requireKnownSession: detail?.requireKnownSession === true });
+      void openSession(sessionId, { directory, messageId, requireKnownSession: detail?.requireKnownSession === true }).then(() => requestCompanionSessionReveal(sessionId));
     };
 
     window.addEventListener('openchamber:open-session', handler as EventListener);
