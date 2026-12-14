@@ -126,6 +126,7 @@ export const deriveCompanionState = ({
   snapshot = null,
   notification = null,
   completedSessionIds = null,
+  erroredSessionIds = null,
   idleSinceMs = 0,
   nowMs = Date.now(),
 } = {}) => {
@@ -170,7 +171,7 @@ export const deriveCompanionState = ({
   }
 
   // 3. Any session currently flagged with an error.
-  const errored = sessions.filter((s) => s.hasError);
+  const errored = sessions.filter((s) => s.hasError && (erroredSessionIds === null || erroredSessionIds.has(s.id)));
   if (errored.length > 0) {
     const first = errored[0];
     const extra = errored.length > 1 ? ` (+${errored.length - 1})` : '';

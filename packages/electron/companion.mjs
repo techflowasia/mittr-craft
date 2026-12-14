@@ -791,6 +791,7 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, on
   let lastSnapshot = { sessions: [], approvals: [] };
   let lastNotification = null;
   const completions = new Map();
+  const errors = new Map();
   let appActive = BrowserWindow.getAllWindows().filter(isCompanionAppWindow).some(window => window.isFocused?.());
   let idleSinceMs = Date.now();
   let expiryTimer = null;
@@ -845,17 +846,24 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, on
         idleSinceMs = Date.now();
       }
     }
+    for (const [id, at] of errors) {
+      if (Date.now() - at >= COMPANION_CELEBRATE_TTL_MS) {
+        errors.delete(id);
+        idleSinceMs = Date.now();
+      }
+    }
     const derived = deriveCompanionState({
       snapshot: lastSnapshot,
       notification: lastNotification,
       completedSessionIds: new Set([...completions].filter(([, at]) => Date.now() - at < COMPANION_CELEBRATE_TTL_MS).map(([id]) => id)),
+      erroredSessionIds: new Set(errors.keys()),
       idleSinceMs,
       nowMs: Date.now(),
     });
     if (characterName !== 'Mittr') derived.title = derived.title.replace(/^Mittr(?=\s)/, () => characterName);
 
     clearTimers();
-    const deadlines = [...completions.values()].map(at => at + COMPANION_CELEBRATE_TTL_MS).filter(at => at > Date.now());
+    const deadlines = [...completions.values(), ...errors.values()].map(at => at + COMPANION_CELEBRATE_TTL_MS).filter(at => at > Date.now());
     if (lastNotification && Date.now() - lastNotification.receivedAt < NOTIFICATION_TTL_MS) deadlines.push(lastNotification.receivedAt + NOTIFICATION_TTL_MS + 1);
     if (deadlines.length) expiryTimer = setTimeout(pushState, Math.max(1, Math.min(...deadlines) - Date.now()));
 
@@ -952,6 +960,7 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, on
     appActive = windows.some(window => window.isFocused() && window.isVisible() && !window.isMinimized());
     if (appActive) {
       completions.clear();
+      errors.clear();
       lastNotification = null;
       idleSinceMs = Date.now();
     }
@@ -1057,7 +1066,7 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, on
       configurationKey = JSON.stringify({ enabled, characterName, sprites, scale, position });
     }
     if (click) {
-      const state = deriveCompanionState({ snapshot: lastSnapshot, notification: lastNotification, idleSinceMs, completedSessionIds: new Set([...completions].filter(([, at]) => Date.now() - at < COMPANION_CELEBRATE_TTL_MS).map(([id]) => id)) });
+      const state = deriveCompanionState({ snapshot: lastSnapshot, notification: lastNotification, idleSinceMs, erroredSessionIds: new Set([...errors].filter(([, at]) => Date.now() - at < COMPANION_CELEBRATE_TTL_MS).map(([id]) => id)), completedSessionIds: new Set([...completions].filter(([, at]) => Date.now() - at < COMPANION_CELEBRATE_TTL_MS).map(([id]) => id)) });
       onAction?.({ type: 'open', sessionId: state.sessionId || '', directory: state.directory || '' });
     }
   };
@@ -1085,12 +1094,14 @@ export const createCompanionController = ({ assetsDir, preloadPath, onAction, on
       const previous = new Map(lastSnapshot.sessions.map(session => [session.id, session]));
       for (const session of next.sessions) {
         const before = previous.get(session.id);
-        if (!appActive && before && session.status === 'idle' && (before.status === 'busy' || before.status === 'retry')) completions.set(session.id, Date.now());
-        if (!session.unseen || session.status !== 'idle') completions.delete(session.id);
+        if (!appActive && before && session.hasError && (!before.hasError || before.status === 'busy' || before.status === 'retry')) errors.set(session.id, Date.now());
+        if (!session.hasError || session.status !== 'idle') errors.delete(session.id);
+        if (!appActive && before && !session.hasError && session.status === 'idle' && (before.status === 'busy' || before.status === 'retry')) completions.set(session.id, Date.now());
+        if (!session.unseen || session.status !== 'idle' || session.hasError) completions.delete(session.id);
       }
       const hasActivity =
         next.approvals.length > 0 ||
-        next.sessions.some((s) => s.status === 'busy' || s.status === 'retry' || s.hasError);
+        next.sessions.some((s) => s.status === 'busy' || s.status === 'retry') || errors.size > 0;
       if (hasActivity) {
         idleSinceMs = 0;
       } else if (idleSinceMs === 0) {
