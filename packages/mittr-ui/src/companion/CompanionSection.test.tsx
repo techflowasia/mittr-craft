@@ -6,6 +6,7 @@ import { I18nProvider } from '../../../ui/src/lib/i18n';
 import { mittrT } from '../strings/mittrT';
 import { companionTh } from '../strings/companion.th';
 import { useI18nStore } from '../../../ui/src/lib/i18n/store';
+import { companionApi, companionUploadError, companionRequestError } from './companionApi';
 
 test('custom character cannot be selected before all six first frames exist', () => {
   for (const count of [0, 5, 6]) {
@@ -15,6 +16,26 @@ test('custom character cannot be selected before all six first frames exist', ()
     expect(custom).toBeDefined();
     expect(custom?.includes('disabled')).toBe(count < 6);
   }
+});
+
+test('filled slots have thumbnails and styled upload buttons with hidden native inputs', () => {
+  const html = renderToStaticMarkup(<I18nProvider><CompanionSectionView settings={{ enabled: true, character: 'builtin', name: '', pictures: ['idle.png'], canChange: true }} busy={false} errors={{ 'idle.png': 'Choose a picture no larger than 2 MB' }} onSave={() => {}} onUpload={() => {}} onRemove={() => {}} /></I18nProvider>);
+  expect(html).toContain('data-slot="button"');
+  expect(html).toContain('type="file" hidden=""');
+  expect(html).toContain('alt="Idle');
+  expect(html).toContain('Choose a picture no larger than 2 MB');
+});
+
+test('oversized uploads and body-parser failures have a specific size error', () => {
+  expect(companionUploadError({ size: 2 * 1024 * 1024 + 1, type: 'image/png' })).toBe('tooLarge');
+  expect(companionUploadError({ size: 42, type: 'text/plain' })).toBe('invalid');
+  expect(companionUploadError({ size: 42, type: 'image/gif' })).toBeNull();
+  expect(companionRequestError('Invalid request body', 400)).toBe('tooLarge');
+  expect(companionRequestError('', 413)).toBe('tooLarge');
+});
+
+test('oversized files stop before file reading or a network upload', async () => {
+  await expect(companionApi.upload('idle.png', { size: 2 * 1024 * 1024 + 1, type: 'image/png' } as File)).rejects.toThrow('tooLarge');
 });
 
 test('companion text uses Thai on Thai systems without changing other Mittr strings', () => {

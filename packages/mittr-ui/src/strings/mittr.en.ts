@@ -19,6 +19,8 @@ export const mittrEn = {
   'mittr.companion.celebrate': 'Celebrate',
   'mittr.companion.sleepy': 'Sleepy',
   'mittr.companion.invalid': 'Could not save this picture. Choose a readable PNG, JPEG, WebP or GIF no larger than 2 MB and 1024 × 1024 pixels.',
+  'mittr.companion.upload': 'Choose picture',
+  'mittr.companion.tooLarge': 'Choose a picture no larger than 2 MB',
   'mittr.companion.failed': 'Could not load or save companion settings. Try again.',
   'mittr.signIn.checking': 'Checking your session…',
   'mittr.signIn.title': 'Sign in to MittrCraft',

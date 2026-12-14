@@ -40,6 +40,17 @@ export function registerCompanionRoutes(app, { express, dataDir, host, requestSc
     catch { if (!res.headersSent) res.status(500).json({ error: 'Could not save companion settings' }); }
   };
   app.get(ROUTE, guard, async (req, res) => res.json(await view(local(req))));
+  app.get(`${ROUTE}/pictures/:slot`, guard, async (req, res) => {
+    if (!FILES.includes(req.params.slot)) return res.status(404).end();
+    const slot = req.params.slot.slice(0, -4);
+    for (const extension of ['png', 'jpg', 'jpeg', 'webp', 'gif']) {
+      try {
+        const bytes = await fs.readFile(path.join(custom, `${slot}.${extension}`));
+        return res.set('Cache-Control', 'no-store').type(extension).send(bytes);
+      } catch {}
+    }
+    return res.status(404).end();
+  });
   app.put(ROUTE, guard, jsonBody(express, { limit: '8kb' }), mutate(async (req, res) => {
     const body = req.body;
     if (!body || Object.keys(body).some((key) => !['enabled', 'character', 'name'].includes(key))

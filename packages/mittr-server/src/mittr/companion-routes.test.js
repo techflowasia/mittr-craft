@@ -37,6 +37,11 @@ test('local companion uploads validate type, size, filename and image headers be
     assert.deepEqual(await fs.readFile(path.join(dataDir, `companion/custom/idle-2.${format}`)), data);
   }
   await assert.rejects(fs.stat(path.join(dataDir, 'companion/custom/idle-2.png')));
+  const preview = await fetch(`${call.base}/api/mittr/companion/pictures/idle-2.png`);
+  assert.equal(preview.status, 200);
+  assert.match(preview.headers.get('content-type'), /image\/gif/);
+  assert.deepEqual(Buffer.from(await preview.arrayBuffer()), gif);
+  assert.equal((await fetch(`${call.base}/api/mittr/companion/pictures/unknown.png`)).status, 404);
   assert.ok((await call('GET', '/api/mittr/companion')).body.pictures.includes('idle-2.png'));
   assert.equal((await call('PUT', '/api/mittr/companion', { enabled: false, character: 'custom', name: 'Robin' })).body.enabled, false);
   assert.equal((await call('GET', '/api/mittr/companion')).body.enabled, false);

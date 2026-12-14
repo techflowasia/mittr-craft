@@ -4,7 +4,22 @@ import { Button } from '../../../ui/src/components/ui/button';
 import { useI18nStore } from '../../../ui/src/lib/i18n/store';
 import { MittrErrorBoundary } from '../MittrErrorBoundary';
 import { useMittrT } from '../strings/mittrT';
-import { companionApi, MOODS, type CompanionSettings, type CompanionPatch } from './companionApi';
+import { companionApi, companionUploadError, MOODS, type CompanionSettings, type CompanionPatch } from './companionApi';
+
+function PicturePreview({ slot, label, revision }: { slot: string; label: string; revision: CompanionSettings }): React.ReactNode {
+  const [src, setSrc] = React.useState<string>();
+  React.useEffect(() => {
+    let active = true;
+    let url: string | undefined;
+    void companionApi.preview(slot).then((value) => {
+      url = value;
+      if (active) setSrc(value);
+      else URL.revokeObjectURL(value);
+    }).catch(() => {});
+    return () => { active = false; if (url) URL.revokeObjectURL(url); };
+  }, [slot, revision]);
+  return <img src={src} alt={label} className="size-12 rounded-md object-contain" />;
+}
 
 type Props = {
   settings: CompanionSettings;
@@ -36,15 +51,17 @@ export function CompanionSectionView({ settings, busy, errors, onSave, onUpload,
         <legend>{t(`mittr.companion.${mood}`)}</legend>
         {['', '-2'].map((suffix) => {
           const slot = `${mood}${suffix}.png`;
-          return <label key={slot} className="block">{t(suffix ? 'mittr.companion.second' : 'mittr.companion.first')}
+          return <div key={slot} className="flex flex-wrap items-center gap-2"><span>{t(suffix ? 'mittr.companion.second' : 'mittr.companion.first')}</span>
             {settings.pictures.includes(slot) ? ` — ${t('mittr.companion.added')}` : ''}
-            <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={(event) => {
+            {settings.pictures.includes(slot) ? <PicturePreview slot={slot} label={`${t(`mittr.companion.${mood}`)} ${t(suffix ? 'mittr.companion.second' : 'mittr.companion.first')}`} revision={settings} /> : null}
+            <Button variant="outline" size="sm" disabled={disabled} onClick={(event) => event.currentTarget.parentElement?.querySelector('input')?.click()}>{t('mittr.companion.upload')}</Button>
+            <input type="file" hidden aria-label={`${t(`mittr.companion.${mood}`)} ${t(suffix ? 'mittr.companion.second' : 'mittr.companion.first')}`} accept="image/png,image/jpeg,image/webp,image/gif" onChange={(event) => {
               const file = event.target.files?.[0];
               if (file) onUpload(slot, file);
               event.target.value = '';
             }} />
             {errors[slot] ? <span role="alert">{errors[slot]}</span> : null}
-          </label>;
+          </div>;
         })}
       </fieldset>)}</div>
       <Button variant="outline" disabled={disabled || settings.pictures.length === 0} onClick={onRemove}>{t('mittr.companion.remove')}</Button>
@@ -67,7 +84,7 @@ function CompanionSection(): React.ReactNode {
     setBusy(true);
     setErrors((before) => ({ ...before, [slot]: '' }));
     try { setSettings(await action()); }
-    catch { setErrors((before) => ({ ...before, [slot]: t(slot === 'settings' ? 'mittr.companion.failed' : 'mittr.companion.invalid') })); }
+    catch (error) { setErrors((before) => ({ ...before, [slot]: t(slot === 'settings' ? 'mittr.companion.failed' : error instanceof Error && error.message === 'tooLarge' ? 'mittr.companion.tooLarge' : 'mittr.companion.invalid') })); }
     finally { setBusy(false); }
   };
   if (!settings) return errors.settings ? <p role="alert">{errors.settings}</p> : null;
@@ -75,8 +92,9 @@ function CompanionSection(): React.ReactNode {
     onSave={(patch) => { void run('settings', () => companionApi.save(patch)); }}
     onRemove={() => { void run('settings', () => companionApi.remove()); }}
     onUpload={(slot, file) => {
-      if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type) || file.size > 2 * 1024 * 1024) {
-        setErrors((before) => ({ ...before, [slot]: t('mittr.companion.invalid') }));
+      const error = companionUploadError(file);
+      if (error) {
+        setErrors((before) => ({ ...before, [slot]: t(error === 'tooLarge' ? 'mittr.companion.tooLarge' : 'mittr.companion.invalid') }));
         return;
       }
       void run(slot, () => companionApi.upload(slot, file));

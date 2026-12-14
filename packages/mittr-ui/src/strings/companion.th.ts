@@ -17,5 +17,7 @@ export const companionTh = {
   'mittr.companion.celebrate': 'ฉลอง',
   'mittr.companion.sleepy': 'ง่วงนอน',
   'mittr.companion.invalid': 'บันทึกภาพไม่ได้ เลือกภาพ PNG, JPEG, WebP หรือ GIF ที่เปิดได้ ขนาดไม่เกิน 2 MB และ 1024 × 1024 พิกเซล',
+  'mittr.companion.upload': 'เลือกภาพ',
+  'mittr.companion.tooLarge': 'เลือกภาพขนาดไม่เกิน 2 MB',
   'mittr.companion.failed': 'โหลดหรือบันทึกการตั้งค่าเพื่อนคู่ใจไม่ได้ ลองอีกครั้ง',
 } as const;
